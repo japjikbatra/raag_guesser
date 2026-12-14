@@ -1,0 +1,24 @@
+# Virtual environment
+.venv/
+
+# Python
+__pycache__/
+*.pyc
+
+# macOS
+.DS_Store
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Keep datasets off GitHub
+data/*
+!data/.gitkeep
+
+# Model checkpoints
+checkpoints/
+*.pt
+*.pth
+
+# Secrets
+.env
