@@ -1,0 +1,24 @@
+{
+  "corpus": "Hindustani",
+  "duration_sec": 10,
+  "model": "knn",
+  "candidate_count": 8,
+  "seeds_used_for_selection": [
+    271,
+    272,
+    273
+  ],
+  "final_seed": 271,
+  "selected_config": {
+    "metric": "euclidean",
+    "n_neighbors": 5,
+    "weights": "distance"
+  },
+  "selection_metric": "mean validation macro-F1, then mean validation top-1, then mean validation top-3",
+  "n_train_for_selection": 180,
+  "n_validation_for_selection": 60,
+  "n_train_plus_validation_for_final_fit": 240,
+  "n_test_predictions": 60,
+  "test_metrics_used_for_selection": false,
+  "normalization": "StandardScaler fitted on train for selection and train+validation for final refit"
+}

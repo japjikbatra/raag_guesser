@@ -1,0 +1,10 @@
+{
+  "corpus": "Hindustani",
+  "duration_sec": 20,
+  "model": "logistic",
+  "split": "test",
+  "n_examples": 60,
+  "macro_f1": 0.3517460317460318,
+  "top_1_accuracy": 0.38333333333333336,
+  "top_3_accuracy": 0.7
+}

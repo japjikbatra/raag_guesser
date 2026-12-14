@@ -1,0 +1,10 @@
+{
+  "corpus": "Hindustani",
+  "duration_sec": 10,
+  "model": "knn",
+  "split": "test",
+  "n_examples": 60,
+  "macro_f1": 0.1325396825396825,
+  "top_1_accuracy": 0.15,
+  "top_3_accuracy": 0.31666666666666665
+}

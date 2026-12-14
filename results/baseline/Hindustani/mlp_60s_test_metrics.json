@@ -1,0 +1,10 @@
+{
+  "corpus": "Hindustani",
+  "duration_sec": 60,
+  "model": "mlp",
+  "split": "test",
+  "n_examples": 60,
+  "macro_f1": 0.43063492063492065,
+  "top_1_accuracy": 0.45,
+  "top_3_accuracy": 0.6666666666666666
+}
