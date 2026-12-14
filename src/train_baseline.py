@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
 from sklearn.neural_network import MLPClassifier
+from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import LabelEncoder, StandardScaler
 
@@ -24,7 +25,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus", choices=("Hindustani", "Carnatic"), default="Hindustani")
     parser.add_argument("--duration", type=int, choices=(5, 10, 20, 30, 60), required=True)
-    parser.add_argument("--model", choices=("logistic", "mlp"), default="logistic")
+    parser.add_argument("--model", choices=("logistic", "mlp", "knn"), default="logistic")
     parser.add_argument("--seed", type=int, default=271)
     parser.add_argument("--input-dir", type=Path, default=None)
     parser.add_argument("--output-dir", type=Path, default=None)
@@ -34,7 +35,7 @@ def parse_args() -> argparse.Namespace:
 def make_model(model_name: str, seed: int) -> Pipeline:
     if model_name == "logistic":
         estimator = LogisticRegression(max_iter=2000, random_state=seed)
-    else:
+    elif model_name == "mlp":
         estimator = MLPClassifier(
             hidden_layer_sizes=(32, 16),
             activation="relu",
@@ -43,6 +44,12 @@ def make_model(model_name: str, seed: int) -> Pipeline:
             max_iter=300,
             random_state=seed,
             early_stopping=False,
+        )
+    else:
+        estimator = KNeighborsClassifier(
+            n_neighbors=5,
+            weights="distance",
+            metric="euclidean",
         )
     return Pipeline(
         [

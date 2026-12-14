@@ -18,7 +18,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus", choices=("Hindustani", "Carnatic"), default="Hindustani")
     parser.add_argument("--duration", type=int, choices=(5, 10, 20, 30, 60), required=True)
-    parser.add_argument("--model", choices=("logistic", "mlp"), default="logistic")
+    parser.add_argument("--model", choices=("logistic", "mlp", "knn"), default="logistic")
     parser.add_argument("--split", choices=("validation", "test"), default="test")
     parser.add_argument("--input-dir", type=Path, default=None)
     parser.add_argument("--output-dir", type=Path, default=None)

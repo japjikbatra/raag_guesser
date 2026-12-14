@@ -4,4 +4,6 @@ scikit-learn
 matplotlib
 seaborn
 jupyter
+librosa
+soundfile
 mirdata

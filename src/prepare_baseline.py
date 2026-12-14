@@ -192,8 +192,12 @@ def read_tonic(path: Path) -> float:
     return float(values[0])
 
 
-def choose_anchor(duration_sec: float, key: str) -> float:
-    available = max(0.0, duration_sec - MAX_CONTEXT_SECONDS)
+def choose_anchor(
+    duration_sec: float,
+    key: str,
+    max_context_seconds: int = MAX_CONTEXT_SECONDS,
+) -> float:
+    available = max(0.0, duration_sec - max_context_seconds)
     return stable_unit_interval(key) * available
 
 
@@ -279,7 +283,12 @@ def assign_splits(rows: Iterable[dict[str, str]], seed: int) -> dict[str, str]:
     return assignments
 
 
-def make_recordings(corpus: str, seed: int) -> tuple[list[Recording], list[dict[str, str]]]:
+def make_recordings(
+    corpus: str,
+    seed: int,
+    max_context_seconds: int = MAX_CONTEXT_SECONDS,
+    allow_shorter: bool = False,
+) -> tuple[list[Recording], list[dict[str, str]]]:
     names = load_raga_names(corpus)
     rows = read_recording_rows(corpus)
     split_by_mbid = assign_splits(rows, seed)
@@ -298,13 +307,13 @@ def make_recordings(corpus: str, seed: int) -> tuple[list[Recording], list[dict[
         tonic_path = sidecar_path(feature_partition, relative_stem, TONIC_SUFFIX, tonic_index)
         times, _ = read_pitch_file(pitch_path)
         duration_sec = estimate_duration(times)
-        if duration_sec < MAX_CONTEXT_SECONDS:
+        if duration_sec < max_context_seconds and not allow_shorter:
             skipped.append(
                 {
                     "mbid": row["mbid"],
                     "raga_id": row["raga_id"],
                     "duration_sec": f"{duration_sec:.6f}",
-                    "reason": "shorter_than_30_seconds",
+                    "reason": f"shorter_than_{max_context_seconds}_seconds",
                 }
             )
             continue
@@ -313,6 +322,7 @@ def make_recordings(corpus: str, seed: int) -> tuple[list[Recording], list[dict[
         anchor_sec = choose_anchor(
             duration_sec,
             key=f"anchor:{seed}:{row['mbid']}:{split_by_mbid[row['mbid']]}",
+            max_context_seconds=max_context_seconds,
         )
         recordings.append(
             Recording(
