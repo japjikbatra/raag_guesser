@@ -73,7 +73,8 @@ def write_combined_metrics_table(output_dir: Path, baseline_name: str) -> None:
         metrics_path = final_dir / baseline_name / corpus_name / "metrics_by_split.csv"
         if metrics_path.exists():
             frame = pd.read_csv(metrics_path)
-            frame.insert(0, "baseline", baseline_name)
+            if "baseline" not in frame.columns:
+                frame.insert(0, "baseline", baseline_name)
             frames.append(frame)
     if frames:
         pd.concat(frames, ignore_index=True).sort_values(

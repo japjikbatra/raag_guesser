@@ -102,11 +102,14 @@ appear in more than one split.
 | Hindustani | 30 | 300 | 299 | 179 train / 60 validation / 60 test |
 | Carnatic | 40 | 480 | 480 | 320 train / 80 validation / 80 test |
 
-Each recording receives one deterministic maximum-context anchor. The 15-,
-30-, 60-, and 120-second examples are nested excerpts from that same anchor.
-The shorter conditions therefore do not use different starting points. A
-recording that is shorter than a requested duration is omitted only from that
-duration; it is not padded or duplicated.
+For Baselines 1–2.4, each recording receives one deterministic
+maximum-context anchor. The 15-, 30-, 60-, and 120-second examples are nested
+excerpts from that same anchor. Baseline 2.5 is the multi-segment extension:
+it creates non-overlapping windows throughout each recording. All windows from
+one recording remain in the same split.
+
+A recording that is shorter than a requested duration is omitted only from
+that duration; it is not padded or duplicated.
 
 There are currently 297 eligible Hindustani recordings and 477 eligible
 Carnatic recordings for the 120-second condition.
@@ -606,3 +609,77 @@ Results are under `results/final/baseline_2_4/Hindustani/`.
 These are regularization checks, not replacements for the original Baseline
 2.2. The complete train/validation/test tables and selected settings are in
 each result directory.
+
+## Baseline 2.5: multi-segment 2D CNN
+
+Baseline 2.5 uses the same 120-bin tonic-relative chromagram representation,
+but creates non-overlapping windows throughout every recording instead of one
+anchor window. Each window is a separate training example with its source
+recording's rāga label. Recording splits are created first, so windows from one
+recording never cross train, validation, or test boundaries.
+
+Training samples are recording-balanced: up to four windows are sampled per
+recording per epoch. For the primary evaluation, all available windows are
+used and their predicted probabilities are averaged within each recording.
+The primary metrics are therefore recording-level; segment-level metrics are
+also saved separately.
+
+The model is the same small 2D CNN used in Baseline 2.2. It uses dropout
+`0.25`, Adam, cross-entropy loss, batch size `32`, a maximum of `10` epochs,
+early stopping patience `5`, and validation selection over two learning-rate /
+weight-decay settings. The seed is `271`.
+
+Prepare the multi-segment caches:
+
+```bash
+./.venv/bin/python -m src.prepare_multi_segment \
+  --corpus Hindustani \
+  --seed 271 \
+  --full
+
+./.venv/bin/python -m src.prepare_multi_segment \
+  --corpus Carnatic \
+  --seed 271 \
+  --full
+```
+
+Run Baseline 2.5:
+
+```bash
+./.venv/bin/python -m src.train_multi_segment_cnn \
+  --corpus Hindustani \
+  --input-dir data/processed/Hindustani_multi_segment_v1 \
+  --output-dir results/final/baseline_2_5/Hindustani \
+  --baseline-name baseline_2_5 \
+  --durations 15 30 60 120 \
+  --device auto \
+  --seed 271
+
+./.venv/bin/python -m src.train_multi_segment_cnn \
+  --corpus Carnatic \
+  --input-dir data/processed/Carnatic_multi_segment_v1 \
+  --output-dir results/final/baseline_2_5/Carnatic \
+  --baseline-name baseline_2_5 \
+  --durations 15 30 60 120 \
+  --device auto \
+  --seed 271
+```
+
+Each result directory contains `baseline_summary.csv`,
+`metrics_by_split.csv`, `segment_metrics_by_split.csv`,
+`validation_tuning.csv`, `per_raga_recall.csv`,
+`confusion_matrices.csv`, `confusion_matrix_cnn.png`, and `run_config.json`.
+The summary reports test inference runtime on the selected hardware.
+
+### Hindustani Baseline 2.5 results
+
+| Context | Test Macro-F1 | Test Top-1 | Test Top-3 |
+|---|---:|---:|---:|
+| 15 s | 0.563 | 0.600 | 0.800 |
+| 30 s | 0.456 | 0.517 | 0.717 |
+| 60 s | 0.569 | 0.617 | 0.817 |
+| 120 s | 0.617 | 0.650 | 0.833 |
+
+The complete train/validation/test metrics and inference timings are in
+`results/final/baseline_2_5/Hindustani/`. The Carnatic Baseline 2.5 run is
+being completed with the same protocol.
