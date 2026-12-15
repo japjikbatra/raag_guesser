@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import platform
 import time
 import warnings
 from pathlib import Path
@@ -41,7 +42,7 @@ import matplotlib.pyplot as plt
 LOGGER = logging.getLogger(__name__)
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_INPUT = PROJECT_ROOT / "data" / "processed" / "Hindustani_context_v2"
-DEFAULT_OUTPUT = PROJECT_ROOT / "results" / "context_baseline" / "Hindustani"
+DEFAULT_OUTPUT = PROJECT_ROOT / "results" / "final" / "baseline_1" / "Hindustani"
 DURATIONS = (15, 30, 60, 120)
 MODELS = ("logistic", "mlp", "knn")
 
@@ -427,6 +428,13 @@ def run(args: argparse.Namespace) -> None:
         "final_fit": "selected configuration refit on train plus validation",
         "test_used_for_selection": False,
         "standardization": "StandardScaler fitted inside each pipeline on training rows for selection and train+validation rows for final fit",
+        "runtime_definition": "test_inference_time_sec and test_inference_ms_per_excerpt measure model prediction on already-loaded test features; preprocessing and training are excluded",
+        "hardware": {
+            "platform": platform.platform(),
+            "machine": platform.machine(),
+            "processor": platform.processor(),
+            "python": platform.python_version(),
+        },
         "feature_eligibility": "Rows with nonfinite pitch12 values are excluded from the duration-specific model split; common_eligible remains the audio-duration check",
         "nonfinite_pitch12_rows_excluded": int(
             (

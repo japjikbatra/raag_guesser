@@ -289,6 +289,64 @@ The compact result organization is:
 - `results/preliminary/`: older exploratory baseline outputs, retained for
   context but not part of Baseline 1.
 
+## Baseline 2: temporal CNN
+
+Baseline 2 uses the frame-level `chroma120` matrices computed from raw audio.
+Each sequence is mean-pooled to 10 frames per second, transformed with
+`log1p`, and standardized using per-bin statistics learned from training
+recordings only. The model is a small two-layer 1D CNN. It uses the official
+tonic for relative chroma normalization, but does not use the aggregated
+`pitch12` feature table.
+
+Run the Hindustani CNN:
+
+```bash
+./.venv/bin/python -m src.train_context_cnn \
+  --corpus Hindustani \
+  --input-dir data/processed/Hindustani_context_v2 \
+  --output-dir results/final/baseline_2/Hindustani \
+  --durations 15 30 60 120 \
+  --device auto \
+  --seed 271
+```
+
+Run the same CNN independently for Carnatic:
+
+```bash
+./.venv/bin/python -m src.train_context_cnn \
+  --corpus Carnatic \
+  --input-dir data/processed/Carnatic_context_v2 \
+  --output-dir results/final/baseline_2/Carnatic \
+  --durations 15 30 60 120 \
+  --device auto \
+  --seed 271
+```
+
+The compact outputs are stored under
+`results/final/baseline_2/{Hindustani,Carnatic}/`. The CNN checkpoints are not
+saved. The result directories contain the summary metrics, validation tuning
+table, per-rāga recall, confusion matrix counts and figure, and `run_config.json`.
+
+### Initial Baseline 2 results
+
+Cells show `Macro-F1 / Top-1 accuracy / Top-3 accuracy` on held-out test
+recordings.
+
+| Corpus | Context | CNN |
+|---|---:|---|
+| Hindustani | 15 s | 0.160 / 0.200 / 0.300 |
+| Hindustani | 30 s | 0.135 / 0.183 / 0.267 |
+| Hindustani | 60 s | 0.158 / 0.183 / 0.317 |
+| Hindustani | 120 s | 0.134 / 0.183 / 0.300 |
+| Carnatic | 15 s | 0.016 / 0.025 / 0.088 |
+| Carnatic | 30 s | 0.008 / 0.013 / 0.075 |
+| Carnatic | 60 s | 0.013 / 0.025 / 0.063 |
+| Carnatic | 120 s | 0.018 / 0.038 / 0.075 |
+
+These are the first CNN results, not a claim that this architecture is
+optimized. In this initial comparison, the temporal raw-audio chroma CNN is
+weaker than the simple `pitch12` control, especially for Carnatic.
+
 ## Visual inspection
 
 Generate example chromagram heatmaps from the cached features with:

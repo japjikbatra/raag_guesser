@@ -7,3 +7,4 @@ jupyter
 librosa
 soundfile
 mirdata
+torch==2.15.0

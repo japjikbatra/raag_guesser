@@ -1,0 +1,629 @@
+"""Train a compact temporal CNN on context-v2 chromagram sequences.
+
+The model uses the frame-level 120-bin tonic-relative chromagram computed from
+raw audio. One sequence is loaded for each complete recording-duration row;
+recording-level splits are inherited from the context-v2 manifest. Candidate
+learning rates and weight decay values are selected on validation Macro-F1.
+The selected configuration is refit on train plus validation and evaluated once
+on the test recordings.
+
+Run from the repository root, for example::
+
+    ./.venv/bin/python -m src.train_context_cnn \
+        --corpus Hindustani \
+        --input-dir data/processed/Hindustani_context_v2 \
+        --output-dir results/final/baseline_2/Hindustani
+
+Only compact aggregate results are written; model checkpoints are kept in
+memory and are not saved.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import random
+import time
+from pathlib import Path
+from typing import Any
+
+import matplotlib
+import numpy as np
+import pandas as pd
+import torch
+from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, recall_score
+from torch import nn
+from torch.utils.data import DataLoader, TensorDataset
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+
+LOGGER = logging.getLogger(__name__)
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DURATIONS = (15, 30, 60, 120)
+CHROMA_BINS = 120
+TARGET_FRAMES_PER_SECOND = 10
+MAX_EPOCHS = 25
+PATIENCE = 5
+BATCH_SIZE = 16
+CANDIDATE_CONFIGS = (
+    {"learning_rate": 1e-3, "weight_decay": 1e-4},
+    {"learning_rate": 1e-3, "weight_decay": 1e-3},
+    {"learning_rate": 3e-4, "weight_decay": 1e-4},
+    {"learning_rate": 3e-4, "weight_decay": 1e-3},
+)
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--corpus", choices=("Hindustani", "Carnatic"), required=True)
+    parser.add_argument("--input-dir", type=Path, default=None)
+    parser.add_argument("--output-dir", type=Path, default=None)
+    parser.add_argument("--durations", type=int, nargs="+", default=list(DURATIONS))
+    parser.add_argument("--seed", type=int, default=271)
+    parser.add_argument("--device", choices=("auto", "cpu", "mps"), default="auto")
+    return parser.parse_args()
+
+
+def choose_device(requested: str) -> torch.device:
+    if requested == "mps":
+        if not torch.backends.mps.is_available():
+            raise RuntimeError("MPS was requested but is not available")
+        return torch.device("mps")
+    if requested == "auto" and torch.backends.mps.is_available():
+        return torch.device("mps")
+    return torch.device("cpu")
+
+
+def seed_everything(seed: int) -> None:
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+
+
+def temporal_pool(chroma: np.ndarray, target_frames: int) -> np.ndarray:
+    """Average raw frames into a fixed 10-Hz sequence for one duration."""
+
+    if chroma.ndim != 2 or chroma.shape[1] != CHROMA_BINS:
+        raise ValueError(f"Expected [time, 120] chroma, received {chroma.shape}")
+    if chroma.shape[0] < target_frames:
+        raise ValueError(
+            f"Not enough chroma frames ({chroma.shape[0]}) for {target_frames} targets"
+        )
+    edges = np.linspace(0, chroma.shape[0], target_frames + 1).round().astype(int)
+    pooled = np.empty((target_frames, CHROMA_BINS), dtype=np.float32)
+    for index in range(target_frames):
+        start, end = int(edges[index]), int(edges[index + 1])
+        if end <= start:
+            end = min(chroma.shape[0], start + 1)
+        pooled[index] = chroma[start:end].mean(axis=0)
+    return pooled
+
+
+def load_sequences(
+    input_dir: Path,
+    duration: int,
+) -> tuple[pd.DataFrame, np.ndarray, np.ndarray, list[str]]:
+    table = pd.read_csv(input_dir / "feature_table.csv")
+    required = {"recording_id", "raga_name", "split", "common_eligible"}
+    missing = sorted(required - set(table.columns))
+    if missing:
+        raise ValueError(f"Missing required feature-table columns: {missing}")
+    if table.duplicated(["recording_id", "requested_duration_sec"]).any():
+        raise ValueError("Duplicate recording-duration rows found")
+
+    rows = table[
+        table["requested_duration_sec"].eq(duration)
+        & table["common_eligible"].astype(int).astype(bool)
+    ].copy()
+    rows = rows.sort_values("recording_id").reset_index(drop=True)
+    if rows.empty:
+        raise ValueError(f"No eligible rows for {duration} seconds")
+
+    target_frames = duration * TARGET_FRAMES_PER_SECOND
+    sequences: list[np.ndarray] = []
+    for recording_id in rows["recording_id"]:
+        cache_path = input_dir / "recordings" / f"{recording_id}.npz"
+        if not cache_path.is_file():
+            raise FileNotFoundError(f"Missing recording cache: {cache_path}")
+        with np.load(cache_path, allow_pickle=False) as cache:
+            chroma = np.asarray(cache["chroma120"], dtype=np.float32)
+            frame_times = np.asarray(cache["frame_times_sec"], dtype=np.float32)
+        chroma = chroma[frame_times < duration]
+        chroma = np.nan_to_num(chroma, nan=0.0, posinf=0.0, neginf=0.0)
+        sequences.append(temporal_pool(chroma, target_frames))
+
+    X = np.stack(sequences).astype(np.float32)
+    if not np.isfinite(X).all():
+        raise ValueError("Chroma sequences contain nonfinite values")
+    class_names = sorted(table["raga_name"].dropna().unique().tolist())
+    class_to_index = {name: index for index, name in enumerate(class_names)}
+    y = rows["raga_name"].map(class_to_index).to_numpy(dtype=np.int64)
+    return rows, X, y, class_names
+
+
+def normalize_sequences(
+    X: np.ndarray,
+    training_indices: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    logged = np.log1p(np.maximum(X, 0.0)).astype(np.float32)
+    mean = logged[training_indices].mean(axis=(0, 1), keepdims=True)
+    std = logged[training_indices].std(axis=(0, 1), keepdims=True)
+    std = np.where(std < 1e-6, 1.0, std).astype(np.float32)
+    return ((logged - mean) / std).astype(np.float32), mean, std
+
+
+class SmallChromaCNN(nn.Module):
+    def __init__(self, class_count: int) -> None:
+        super().__init__()
+        self.features = nn.Sequential(
+            nn.Conv1d(CHROMA_BINS, 32, kernel_size=7, padding=3),
+            nn.BatchNorm1d(32),
+            nn.ReLU(),
+            nn.MaxPool1d(kernel_size=4),
+            nn.Conv1d(32, 64, kernel_size=7, padding=3),
+            nn.BatchNorm1d(64),
+            nn.ReLU(),
+            nn.MaxPool1d(kernel_size=4),
+        )
+        self.pool = nn.AdaptiveAvgPool1d(1)
+        self.dropout = nn.Dropout(0.25)
+        self.classifier = nn.Linear(64, class_count)
+
+    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
+        values = self.features(inputs.transpose(1, 2))
+        values = self.pool(values).squeeze(-1)
+        return self.classifier(self.dropout(values))
+
+
+def make_loader(
+    X: np.ndarray,
+    y: np.ndarray,
+    batch_size: int,
+    shuffle: bool,
+    seed: int,
+) -> DataLoader:
+    dataset = TensorDataset(torch.from_numpy(X), torch.from_numpy(y))
+    generator = torch.Generator().manual_seed(seed)
+    return DataLoader(
+        dataset,
+        batch_size=batch_size,
+        shuffle=shuffle,
+        generator=generator,
+        num_workers=0,
+    )
+
+
+def metrics_from_logits(
+    logits: np.ndarray,
+    y_true: np.ndarray,
+    class_count: int,
+) -> tuple[dict[str, float], np.ndarray]:
+    predictions = np.argmax(logits, axis=1)
+    top_indices = np.argsort(logits, axis=1)[:, -min(3, class_count):]
+    metrics = {
+        "macro_f1": float(
+            f1_score(
+                y_true,
+                predictions,
+                labels=np.arange(class_count),
+                average="macro",
+                zero_division=0,
+            )
+        ),
+        "top1_accuracy": float(accuracy_score(y_true, predictions)),
+        "top3_accuracy": float(
+            np.mean([truth in set(row) for truth, row in zip(y_true, top_indices)])
+        ),
+    }
+    return metrics, predictions
+
+
+def evaluate_model(
+    model: nn.Module,
+    loader: DataLoader,
+    device: torch.device,
+    class_count: int,
+) -> tuple[dict[str, float], np.ndarray, np.ndarray]:
+    model.eval()
+    logits: list[np.ndarray] = []
+    labels: list[np.ndarray] = []
+    with torch.no_grad():
+        for batch_X, batch_y in loader:
+            batch_logits = model(batch_X.to(device))
+            logits.append(batch_logits.detach().cpu().numpy())
+            labels.append(batch_y.numpy())
+    all_logits = np.concatenate(logits)
+    all_labels = np.concatenate(labels)
+    metrics, predictions = metrics_from_logits(all_logits, all_labels, class_count)
+    return metrics, predictions, all_labels
+
+
+def train_epoch(
+    model: nn.Module,
+    loader: DataLoader,
+    optimizer: torch.optim.Optimizer,
+    device: torch.device,
+) -> float:
+    model.train()
+    criterion = nn.CrossEntropyLoss()
+    losses: list[float] = []
+    for batch_X, batch_y in loader:
+        optimizer.zero_grad(set_to_none=True)
+        loss = criterion(model(batch_X.to(device)), batch_y.to(device))
+        loss.backward()
+        optimizer.step()
+        losses.append(float(loss.detach().cpu()))
+    return float(np.mean(losses))
+
+
+def make_model(class_count: int, device: torch.device) -> SmallChromaCNN:
+    return SmallChromaCNN(class_count).to(device)
+
+
+def train_with_validation(
+    X_train: np.ndarray,
+    y_train: np.ndarray,
+    X_validation: np.ndarray,
+    y_validation: np.ndarray,
+    class_count: int,
+    config: dict[str, Any],
+    seed: int,
+    device: torch.device,
+) -> tuple[dict[str, Any], dict[str, float], float]:
+    seed_everything(seed)
+    model = make_model(class_count, device)
+    optimizer = torch.optim.Adam(
+        model.parameters(),
+        lr=float(config["learning_rate"]),
+        weight_decay=float(config["weight_decay"]),
+    )
+    train_loader = make_loader(X_train, y_train, BATCH_SIZE, True, seed)
+    validation_loader = make_loader(
+        X_validation, y_validation, BATCH_SIZE, False, seed
+    )
+    best_key: tuple[float, float, float] | None = None
+    best_state: dict[str, torch.Tensor] | None = None
+    best_metrics: dict[str, float] | None = None
+    best_epoch = 0
+    stale_epochs = 0
+    start = time.perf_counter()
+    for epoch in range(1, MAX_EPOCHS + 1):
+        train_epoch(model, train_loader, optimizer, device)
+        validation_metrics, _, _ = evaluate_model(
+            model, validation_loader, device, class_count
+        )
+        key = (
+            validation_metrics["macro_f1"],
+            validation_metrics["top1_accuracy"],
+            validation_metrics["top3_accuracy"],
+        )
+        if best_key is None or key > best_key:
+            best_key = key
+            best_metrics = validation_metrics
+            best_epoch = epoch
+            best_state = {
+                name: value.detach().cpu().clone()
+                for name, value in model.state_dict().items()
+            }
+            stale_epochs = 0
+        else:
+            stale_epochs += 1
+            if stale_epochs >= PATIENCE:
+                break
+    if best_state is None or best_metrics is None:
+        raise RuntimeError("CNN training did not produce a validation state")
+    elapsed = time.perf_counter() - start
+    return (
+        {
+            **config,
+            "batch_size": BATCH_SIZE,
+            "max_epochs": MAX_EPOCHS,
+            "patience": PATIENCE,
+            "best_epoch": best_epoch,
+            "state_dict": best_state,
+        },
+        best_metrics,
+        elapsed,
+    )
+
+
+def train_final(
+    X_train: np.ndarray,
+    y_train: np.ndarray,
+    class_count: int,
+    config: dict[str, Any],
+    seed: int,
+    device: torch.device,
+) -> SmallChromaCNN:
+    seed_everything(seed)
+    model = make_model(class_count, device)
+    optimizer = torch.optim.Adam(
+        model.parameters(),
+        lr=float(config["learning_rate"]),
+        weight_decay=float(config["weight_decay"]),
+    )
+    loader = make_loader(X_train, y_train, BATCH_SIZE, True, seed)
+    for _ in range(max(1, int(config["best_epoch"]))):
+        train_epoch(model, loader, optimizer, device)
+    return model
+
+
+def json_config(config: dict[str, Any]) -> str:
+    visible = {
+        key: value
+        for key, value in config.items()
+        if key != "state_dict"
+    }
+    return json.dumps(visible, sort_keys=True)
+
+
+def plot_confusion(
+    output_dir: Path,
+    matrices: dict[int, np.ndarray],
+    class_names: list[str],
+    corpus: str,
+) -> None:
+    figure, axes = plt.subplots(
+        1,
+        len(matrices),
+        figsize=(22, 6),
+        constrained_layout=True,
+    )
+    axes = np.atleast_1d(axes)
+    image = None
+    for axis, duration in zip(axes, sorted(matrices)):
+        image = axis.imshow(matrices[duration], cmap="Blues", vmin=0, vmax=2)
+        axis.set_title(f"{duration}s")
+        axis.set_xticks(np.arange(len(class_names)))
+        axis.set_yticks(np.arange(len(class_names)))
+        axis.set_xticklabels(class_names, rotation=90, fontsize=5)
+        axis.set_yticklabels(class_names, fontsize=5)
+        axis.set_xlabel("Predicted")
+        axis.set_ylabel("True")
+    assert image is not None
+    figure.colorbar(image, ax=axes.tolist(), label="Test examples", shrink=0.8)
+    figure.suptitle(f"{corpus} Baseline 2 CNN confusion matrices")
+    figure.savefig(output_dir / "confusion_matrix_cnn.png", dpi=180)
+    plt.close(figure)
+
+
+def run(args: argparse.Namespace) -> None:
+    durations = tuple(sorted(set(args.durations)))
+    invalid = set(durations) - set(DURATIONS)
+    if invalid:
+        raise ValueError(f"Unsupported durations: {sorted(invalid)}")
+    input_dir = args.input_dir or (
+        PROJECT_ROOT / "data" / "processed" / f"{args.corpus}_context_v2"
+    )
+    output_dir = args.output_dir or (
+        PROJECT_ROOT / "results" / "final" / "baseline_2" / args.corpus
+    )
+    device = choose_device(args.device)
+    seed_everything(args.seed)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    summary_rows: list[dict[str, Any]] = []
+    tuning_rows: list[dict[str, Any]] = []
+    recall_rows: list[dict[str, Any]] = []
+    matrix_rows: list[dict[str, Any]] = []
+    matrices: dict[int, np.ndarray] = {}
+    class_names: list[str] | None = None
+
+    for duration in durations:
+        table, raw_X, y, duration_classes = load_sequences(input_dir, duration)
+        if class_names is None:
+            class_names = duration_classes
+        elif class_names != duration_classes:
+            raise ValueError("Class names changed between duration tables")
+        class_to_index = {name: index for index, name in enumerate(class_names)}
+        y = table["raga_name"].map(class_to_index).to_numpy(dtype=np.int64)
+        train_indices = np.flatnonzero(table["split"].eq("train").to_numpy())
+        validation_indices = np.flatnonzero(
+            table["split"].eq("validation").to_numpy()
+        )
+        test_indices = np.flatnonzero(table["split"].eq("test").to_numpy())
+        X, _, _ = normalize_sequences(raw_X, train_indices)
+        del raw_X
+        X_train, y_train = X[train_indices], y[train_indices]
+        X_validation, y_validation = X[validation_indices], y[validation_indices]
+        X_test, y_test = X[test_indices], y[test_indices]
+
+        selected_config: dict[str, Any] | None = None
+        selected_metrics: dict[str, float] | None = None
+        selected_fit_time = 0.0
+        for candidate_index, candidate in enumerate(CANDIDATE_CONFIGS):
+            config, validation_metrics, fit_time = train_with_validation(
+                X_train,
+                y_train,
+                X_validation,
+                y_validation,
+                len(class_names),
+                candidate,
+                args.seed + duration + candidate_index,
+                device,
+            )
+            tuning_rows.append(
+                {
+                    "duration_sec": duration,
+                    "model": "cnn",
+                    "candidate_index": candidate_index,
+                    "config": json_config(config),
+                    "validation_macro_f1": validation_metrics["macro_f1"],
+                    "validation_top1_accuracy": validation_metrics["top1_accuracy"],
+                    "validation_top3_accuracy": validation_metrics["top3_accuracy"],
+                    "fit_time_sec": fit_time,
+                    "selected": 0,
+                }
+            )
+            key = (
+                validation_metrics["macro_f1"],
+                validation_metrics["top1_accuracy"],
+                validation_metrics["top3_accuracy"],
+                -candidate_index,
+            )
+            if selected_metrics is None or key > (
+                selected_metrics["macro_f1"],
+                selected_metrics["top1_accuracy"],
+                selected_metrics["top3_accuracy"],
+                -int(selected_config["candidate_index"]),
+            ):
+                selected_config = {
+                    **config,
+                    "candidate_index": candidate_index,
+                }
+                selected_metrics = validation_metrics
+                selected_fit_time = fit_time
+        assert selected_config is not None and selected_metrics is not None
+        for row in tuning_rows:
+            if row["duration_sec"] == duration and row["model"] == "cnn":
+                row["selected"] = int(
+                    row["candidate_index"] == selected_config["candidate_index"]
+                )
+
+        combined_indices = np.concatenate([train_indices, validation_indices])
+        final_model = train_final(
+            X[combined_indices],
+            y[combined_indices],
+            len(class_names),
+            selected_config,
+            args.seed + duration,
+            device,
+        )
+        test_loader = make_loader(X_test, y_test, BATCH_SIZE, False, args.seed)
+        start = time.perf_counter()
+        test_metrics, test_predictions, test_true = evaluate_model(
+            final_model, test_loader, device, len(class_names)
+        )
+        inference_time = time.perf_counter() - start
+        matrix = confusion_matrix(
+            test_true,
+            test_predictions,
+            labels=np.arange(len(class_names)),
+        )
+        recalls = recall_score(
+            test_true,
+            test_predictions,
+            labels=np.arange(len(class_names)),
+            average=None,
+            zero_division=0,
+        )
+        summary_rows.append(
+            {
+                "feature_group": "chroma120_sequence",
+                "model": "cnn",
+                "duration_sec": duration,
+                "n_features": CHROMA_BINS,
+                "input_frames": duration * TARGET_FRAMES_PER_SECOND,
+                "n_train": len(train_indices),
+                "n_validation": len(validation_indices),
+                "n_test": len(test_indices),
+                "selected_config": json_config(selected_config),
+                "selected_tuning_fit_time_sec": selected_fit_time,
+                "test_inference_time_sec": inference_time,
+                "test_inference_ms_per_excerpt": 1000.0
+                * inference_time
+                / max(1, len(test_indices)),
+                "test_macro_f1": test_metrics["macro_f1"],
+                "test_top1_accuracy": test_metrics["top1_accuracy"],
+                "test_top3_accuracy": test_metrics["top3_accuracy"],
+                "validation_macro_f1": selected_metrics["macro_f1"],
+                "validation_top1_accuracy": selected_metrics["top1_accuracy"],
+                "validation_top3_accuracy": selected_metrics["top3_accuracy"],
+                "device": str(device),
+            }
+        )
+        recall_rows.extend(
+            {
+                "model": "cnn",
+                "duration_sec": duration,
+                "raga_name": class_names[index],
+                "recall": float(value),
+            }
+            for index, value in enumerate(recalls)
+        )
+        matrix_rows.extend(
+            {
+                "model": "cnn",
+                "duration_sec": duration,
+                "true_raga": class_names[true_index],
+                "predicted_raga": class_names[pred_index],
+                "count": int(matrix[true_index, pred_index]),
+            }
+            for true_index in range(len(class_names))
+            for pred_index in range(len(class_names))
+            if matrix[true_index, pred_index] != 0
+        )
+        matrices[duration] = matrix
+        LOGGER.info(
+            "%s %ss: selected %s; test Macro-F1 %.3f",
+            args.corpus,
+            duration,
+            json_config(selected_config),
+            test_metrics["macro_f1"],
+        )
+
+    assert class_names is not None
+    pd.DataFrame(summary_rows).to_csv(output_dir / "baseline_summary.csv", index=False)
+    pd.DataFrame(tuning_rows).to_csv(output_dir / "validation_tuning.csv", index=False)
+    pd.DataFrame(recall_rows).sort_values(
+        ["model", "duration_sec", "raga_name"]
+    ).to_csv(output_dir / "per_raga_recall.csv", index=False)
+    pd.DataFrame(matrix_rows).sort_values(
+        ["model", "duration_sec", "true_raga", "predicted_raga"]
+    ).to_csv(output_dir / "confusion_matrices.csv", index=False)
+    plot_confusion(output_dir, matrices, class_names, args.corpus)
+
+    run_config = {
+        "corpus": args.corpus,
+        "input_dir": str(input_dir),
+        "output_dir": str(output_dir),
+        "feature_group": "frame-level raw-audio tonic-relative chroma120",
+        "model": "two-layer 1D CNN with 32 and 64 channels",
+        "durations_sec": list(durations),
+        "seed": args.seed,
+        "device": str(device),
+        "temporal_pooling": "mean-pool to 10 frames per second",
+        "log_transform": "log1p applied before normalization",
+        "normalization": "per-bin mean/std fitted on training recordings only",
+        "validation_selection": "validation Macro-F1, then validation Top-1, then validation Top-3",
+        "final_fit": "selected configuration refit on train plus validation for the selected validation epoch count",
+        "test_used_for_selection": False,
+        "candidate_configs": [dict(config) for config in CANDIDATE_CONFIGS],
+        "outputs": [
+            "baseline_summary.csv",
+            "validation_tuning.csv",
+            "per_raga_recall.csv",
+            "confusion_matrices.csv",
+            "confusion_matrix_cnn.png",
+        ],
+    }
+    (output_dir / "run_config.json").write_text(
+        json.dumps(run_config, indent=2) + "\n", encoding="utf-8"
+    )
+    (output_dir / "README.md").write_text(
+        f"# {args.corpus} Baseline 2 CNN\n\n"
+        "This result uses a small 1D CNN on frame-level raw-audio "
+        "tonic-relative 120-bin chromagrams. Sequences were mean-pooled to "
+        "10 frames per second. Hyperparameters were selected on validation "
+        "recordings; the selected model was refit on train plus validation "
+        "before one final test evaluation.\n\n"
+        "- `baseline_summary.csv`: one row for the CNN at each duration.\n"
+        "- `validation_tuning.csv`: candidate settings and validation scores.\n"
+        "- `per_raga_recall.csv`: final test recall by raga.\n"
+        "- `confusion_matrices.csv`: nonzero final test confusion counts.\n"
+        "- `confusion_matrix_cnn.png`: four-duration confusion-matrix figure.\n"
+        "- `run_config.json`: preprocessing and evaluation protocol.\n",
+        encoding="utf-8",
+    )
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+    run(parse_args())
+
+
+if __name__ == "__main__":
+    main()

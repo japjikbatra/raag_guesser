@@ -1,0 +1,10 @@
+# Carnatic Baseline 2 CNN
+
+This result uses a small 1D CNN on frame-level raw-audio tonic-relative 120-bin chromagrams. Sequences were mean-pooled to 10 frames per second. Hyperparameters were selected on validation recordings; the selected model was refit on train plus validation before one final test evaluation.
+
+- `baseline_summary.csv`: one row for the CNN at each duration.
+- `validation_tuning.csv`: candidate settings and validation scores.
+- `per_raga_recall.csv`: final test recall by raga.
+- `confusion_matrices.csv`: nonzero final test confusion counts.
+- `confusion_matrix_cnn.png`: four-duration confusion-matrix figure.
+- `run_config.json`: preprocessing and evaluation protocol.
