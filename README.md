@@ -868,3 +868,52 @@ Run the corrected protocol with:
 
 The corrected combined table is
 `results/final/ngram_v1_excerpt_metrics_by_split.csv`.
+
+### N-gram rare-feature filtering (`min_df=2`)
+
+This follow-up keeps the corrected excerpt-level protocol but removes
+3-grams that occur in only one training window. The vocabulary is still fit on
+training windows only.
+
+```bash
+./.venv/bin/python -m src.train_ngram_baseline \
+  --corpus Hindustani \
+  --input-dir data/processed/Hindustani_ngram_v1 \
+  --output-dir results/final/ngram_v2_min_df2/Hindustani \
+  --baseline-name ngram_v2_min_df2 \
+  --durations 15 30 60 120 \
+  --ngram-size 3 \
+  --min-df 2 \
+  --selection-unit segment \
+  --seed 271
+
+./.venv/bin/python -m src.train_ngram_baseline \
+  --corpus Carnatic \
+  --input-dir data/processed/Carnatic_ngram_v1 \
+  --output-dir results/final/ngram_v2_min_df2/Carnatic \
+  --baseline-name ngram_v2_min_df2 \
+  --durations 15 30 60 120 \
+  --ngram-size 3 \
+  --min-df 2 \
+  --selection-unit segment \
+  --seed 271
+```
+
+Each run also writes `test_window_predictions.csv`, containing recording and
+window IDs, true and predicted labels, Top-3 labels, confidence scores, and
+their probabilities.
+
+The `min_df=2` primary excerpt-level results are:
+
+| Corpus | Context | Macro-F1 | Top-1 | Top-3 | Vocabulary |
+|---|---:|---:|---:|---:|---:|
+| Hindustani | 15 s | 0.231 | 0.251 | 0.481 | 12,744 |
+| Hindustani | 30 s | 0.355 | 0.381 | 0.632 | 20,917 |
+| Hindustani | 60 s | 0.490 | 0.518 | 0.770 | 32,427 |
+| Hindustani | 120 s | 0.520 | 0.553 | 0.809 | 43,831 |
+| Carnatic | 15 s | 0.353 | 0.371 | 0.635 | 28,527 |
+| Carnatic | 30 s | 0.485 | 0.500 | 0.700 | 47,706 |
+| Carnatic | 60 s | 0.548 | 0.570 | 0.776 | 69,118 |
+| Carnatic | 120 s | 0.443 | 0.505 | 0.735 | 84,488 |
+
+The combined table is `results/final/ngram_v2_min_df2_metrics_by_split.csv`.
