@@ -46,6 +46,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--baseline-name", default="baseline_3_ngram")
     parser.add_argument("--durations", type=int, nargs="+", default=list(DURATIONS))
     parser.add_argument("--ngram-size", type=int, default=3)
+    parser.add_argument("--min-df", type=int, default=1)
+    parser.add_argument(
+        "--selection-unit",
+        choices=("recording", "segment"),
+        default="recording",
+        help="Unit used for validation hyperparameter selection and primary metrics.",
+    )
     parser.add_argument("--seed", type=int, default=271)
     parser.add_argument("--checkpoint-dir", type=Path, default=None)
     return parser.parse_args()
@@ -127,6 +134,8 @@ def run(args: argparse.Namespace) -> None:
         raise ValueError(f"Supported durations are {DURATIONS}")
     if args.ngram_size < 1:
         raise ValueError("--ngram-size must be positive")
+    if args.min_df < 1:
+        raise ValueError("--min-df must be positive")
     input_dir = args.input_dir or PROJECT_ROOT / "data" / "processed" / f"{args.corpus}_ngram_v1"
     output_dir = args.output_dir or PROJECT_ROOT / "results" / "final" / args.baseline_name / args.corpus
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -143,6 +152,7 @@ def run(args: argparse.Namespace) -> None:
     tuning_rows: list[dict[str, object]] = []
     recall_rows: list[dict[str, object]] = []
     matrix_rows: list[dict[str, object]] = []
+    prediction_rows: list[dict[str, object]] = []
     matrices: dict[int, np.ndarray] = {}
 
     for duration in durations:
@@ -162,6 +172,7 @@ def run(args: argparse.Namespace) -> None:
             token_pattern=r"(?u)\S+",
             lowercase=False,
             ngram_range=(args.ngram_size, args.ngram_size),
+            min_df=args.min_df,
             dtype=np.float32,
         )
         train_counts = vectorizer.fit_transform(train_text)
@@ -187,14 +198,23 @@ def run(args: argparse.Namespace) -> None:
             validation_probabilities = model.predict_proba(validation_features)
             train_recording_probabilities, train_recording_labels, _ = aggregate(train_probabilities, train_labels, train_ids)
             validation_recording_probabilities, validation_recording_labels, _ = aggregate(validation_probabilities, validation_labels, validation_ids)
-            train_metrics = metrics(train_recording_probabilities, train_recording_labels, len(class_names))
-            validation_metrics = metrics(validation_recording_probabilities, validation_recording_labels, len(class_names))
+            train_recording_metrics = metrics(train_recording_probabilities, train_recording_labels, len(class_names))
+            validation_recording_metrics = metrics(validation_recording_probabilities, validation_recording_labels, len(class_names))
+            train_segment_metrics = metrics(train_probabilities, train_labels, len(class_names))
+            validation_segment_metrics = metrics(validation_probabilities, validation_labels, len(class_names))
+            train_metrics = train_segment_metrics if args.selection_unit == "segment" else train_recording_metrics
+            validation_metrics = validation_segment_metrics if args.selection_unit == "segment" else validation_recording_metrics
             tuning_rows.append({
                 "duration_sec": duration,
                 "candidate_index": candidate_index,
                 "C": c_value,
-                "train_recording_macro_f1": train_metrics["macro_f1"],
-                "validation_recording_macro_f1": validation_metrics["macro_f1"],
+                "selection_unit": args.selection_unit,
+                "train_macro_f1": train_metrics["macro_f1"],
+                "validation_macro_f1": validation_metrics["macro_f1"],
+                "train_recording_macro_f1": train_recording_metrics["macro_f1"],
+                "validation_recording_macro_f1": validation_recording_metrics["macro_f1"],
+                "train_segment_macro_f1": train_segment_metrics["macro_f1"],
+                "validation_segment_macro_f1": validation_segment_metrics["macro_f1"],
                 "fit_time_sec": fit_time,
                 "selected": 0,
             })
@@ -213,7 +233,9 @@ def run(args: argparse.Namespace) -> None:
         combined_mask = train_mask | validation_mask
         combined_vectorizer = CountVectorizer(
             token_pattern=r"(?u)\S+", lowercase=False,
-            ngram_range=(args.ngram_size, args.ngram_size), dtype=np.float32,
+            ngram_range=(args.ngram_size, args.ngram_size),
+            min_df=args.min_df,
+            dtype=np.float32,
         )
         combined_counts = combined_vectorizer.fit_transform(selected.loc[combined_mask, "sequence"])
         combined_transformer = TfidfTransformer(sublinear_tf=True)
@@ -259,6 +281,34 @@ def run(args: argparse.Namespace) -> None:
             segment_metric_rows.append({"baseline": args.baseline_name, "corpus": args.corpus, "model": "logistic_ngram", "duration_sec": duration, "split": split_name, "evaluation_unit": "segment", "n_segments": int(mask.sum()), "n_recordings": n_recordings, **segment_metrics})
 
         test_recording, test_segment, test_probabilities, test_labels, test_ids = split_outputs["test"]
+        test_texts = selected.loc[test_mask, "sequence"]
+        test_window_probabilities = final_model.predict_proba(
+            combined_transformer.transform(combined_vectorizer.transform(test_texts))
+        )
+        test_window_rows = selected.loc[test_mask].reset_index(drop=True)
+        top_k = min(3, len(class_names))
+        top_indices = np.argsort(test_window_probabilities, axis=1)[:, -top_k:][:, ::-1]
+        for row_index, row in test_window_rows.iterrows():
+            probabilities = test_window_probabilities[row_index]
+            top_row = top_indices[row_index]
+            prediction = int(top_row[0])
+            prediction_record = {
+                "corpus": args.corpus,
+                "split": "test",
+                "duration_sec": duration,
+                "example_id": row["example_id"],
+                "recording_id": row["recording_id"],
+                "window_index": int(row["window_index"]),
+                "start_sec": float(row["start_sec"]),
+                "recording_duration_sec": float(row["recording_duration_sec"]),
+                "true_raga": row["raga_name"],
+                "predicted_raga": class_names[prediction],
+                "predicted_confidence": float(probabilities[prediction]),
+            }
+            for rank, class_index in enumerate(top_row, start=1):
+                prediction_record[f"top{rank}_raga"] = class_names[int(class_index)]
+                prediction_record[f"top{rank}_probability"] = float(probabilities[int(class_index)])
+            prediction_rows.append(prediction_record)
         matrix = confusion_matrix(test_labels, np.argmax(test_probabilities, axis=1), labels=np.arange(len(class_names)))
         matrices[duration] = matrix
         for true_index, true_name in enumerate(class_names):
@@ -267,11 +317,16 @@ def run(args: argparse.Namespace) -> None:
                     matrix_rows.append({"duration_sec": duration, "true_raga": true_name, "predicted_raga": predicted_name, "count": int(matrix[true_index, predicted_index])})
         recalls = recall_score(test_labels, np.argmax(test_probabilities, axis=1), labels=np.arange(len(class_names)), average=None, zero_division=0)
         recall_rows.extend({"duration_sec": duration, "raga_name": name, "recall": float(value)} for name, value in zip(class_names, recalls))
+        primary_train = split_outputs["train"][1] if args.selection_unit == "segment" else split_outputs["train"][0]
+        primary_validation = split_outputs["validation"][1] if args.selection_unit == "segment" else split_outputs["validation"][0]
+        primary_test = test_segment if args.selection_unit == "segment" else test_recording
         summary_rows.append({
             "feature_group": f"tonic_relative_pitch_event_{args.ngram_size}gram_tfidf",
             "model": "logistic_ngram",
             "duration_sec": duration,
             "ngram_size": args.ngram_size,
+            "min_df": args.min_df,
+            "selection_unit": args.selection_unit,
             "selected_C": selected_c,
             "n_train_recordings": int(selected.loc[train_mask, "recording_id"].nunique()),
             "n_validation_recordings": int(selected.loc[validation_mask, "recording_id"].nunique()),
@@ -284,12 +339,19 @@ def run(args: argparse.Namespace) -> None:
             "test_inference_time_sec": inference_time,
             "test_inference_ms_per_window": inference_time / max(int(test_mask.sum()), 1) * 1000.0,
             "checkpoint_path": str(checkpoint_path),
-            "test_macro_f1": test_recording["macro_f1"],
-            "test_top1_accuracy": test_recording["top1_accuracy"],
-            "test_top3_accuracy": test_recording["top3_accuracy"],
+            "test_macro_f1": primary_test["macro_f1"],
+            "test_top1_accuracy": primary_test["top1_accuracy"],
+            "test_top3_accuracy": primary_test["top3_accuracy"],
+            "test_recording_macro_f1": test_recording["macro_f1"],
+            "test_recording_top1_accuracy": test_recording["top1_accuracy"],
+            "test_recording_top3_accuracy": test_recording["top3_accuracy"],
             "test_segment_macro_f1": test_segment["macro_f1"],
-            "train_macro_f1": split_outputs["train"][0]["macro_f1"],
-            "validation_macro_f1": split_outputs["validation"][0]["macro_f1"],
+            "train_macro_f1": primary_train["macro_f1"],
+            "validation_macro_f1": primary_validation["macro_f1"],
+            "train_recording_macro_f1": split_outputs["train"][0]["macro_f1"],
+            "validation_recording_macro_f1": split_outputs["validation"][0]["macro_f1"],
+            "train_segment_macro_f1": split_outputs["train"][1]["macro_f1"],
+            "validation_segment_macro_f1": split_outputs["validation"][1]["macro_f1"],
         })
         LOGGER.info("%s %ds: %d windows; recording-level test Macro-F1 %.3f", args.corpus, duration, int(test_mask.sum()), test_recording["macro_f1"])
 
@@ -299,6 +361,9 @@ def run(args: argparse.Namespace) -> None:
     pd.DataFrame(tuning_rows).to_csv(output_dir / "validation_tuning.csv", index=False)
     pd.DataFrame(recall_rows).to_csv(output_dir / "per_raga_recall.csv", index=False)
     pd.DataFrame(matrix_rows).to_csv(output_dir / "confusion_matrices.csv", index=False)
+    pd.DataFrame(prediction_rows).sort_values(
+        ["duration_sec", "recording_id", "window_index"]
+    ).to_csv(output_dir / "test_window_predictions.csv", index=False)
     plot_confusion(output_dir, matrices, class_names, args.corpus)
     write_combined_metrics_table(output_dir, args.baseline_name)
     run_config = {
@@ -312,6 +377,8 @@ def run(args: argparse.Namespace) -> None:
         "regularization": "L2 through LogisticRegression(C)",
         "candidate_C": list(CANDIDATE_C),
         "ngram_size": args.ngram_size,
+        "min_df": args.min_df,
+        "selection_unit": args.selection_unit,
         "seed": args.seed,
         "recording_split_policy": "windows inherit complete-recording split",
         "evaluation_primary": "mean window probabilities per recording",

@@ -808,7 +808,7 @@ Prepare and run it for both corpora:
 The fitted n-gram models are saved locally under
 `checkpoints/ngram_v1/{Hindustani,Carnatic}/` and are ignored by Git.
 
-### N-gram results
+### N-gram results: recording-aggregated run
 
 | Corpus | Context | Macro-F1 | Top-1 | Top-3 |
 |---|---:|---:|---:|---:|
@@ -823,3 +823,48 @@ The fitted n-gram models are saved locally under
 
 The combined train/validation/test table is
 `results/final/ngram_v1_metrics_by_split.csv`.
+
+### N-gram results: excerpt-level selection
+
+The corrected run keeps the recording-level split but selects `C` using
+individual-window validation Macro-F1. Its primary test metrics are also
+individual-window metrics; recording-aggregated metrics remain available as a
+secondary analysis.
+
+Run the corrected protocol with:
+
+```bash
+./.venv/bin/python -m src.train_ngram_baseline \
+  --corpus Hindustani \
+  --input-dir data/processed/Hindustani_ngram_v1 \
+  --output-dir results/final/ngram_v1_excerpt/Hindustani \
+  --baseline-name ngram_v1_excerpt \
+  --durations 15 30 60 120 \
+  --ngram-size 3 \
+  --selection-unit segment \
+  --seed 271
+
+./.venv/bin/python -m src.train_ngram_baseline \
+  --corpus Carnatic \
+  --input-dir data/processed/Carnatic_ngram_v1 \
+  --output-dir results/final/ngram_v1_excerpt/Carnatic \
+  --baseline-name ngram_v1_excerpt \
+  --durations 15 30 60 120 \
+  --ngram-size 3 \
+  --selection-unit segment \
+  --seed 271
+```
+
+| Corpus | Context | Macro-F1 | Top-1 | Top-3 |
+|---|---:|---:|---:|---:|
+| Hindustani | 15 s | 0.228 | 0.247 | 0.489 |
+| Hindustani | 30 s | 0.344 | 0.368 | 0.623 |
+| Hindustani | 60 s | 0.486 | 0.513 | 0.757 |
+| Hindustani | 120 s | 0.510 | 0.543 | 0.814 |
+| Carnatic | 15 s | 0.353 | 0.371 | 0.632 |
+| Carnatic | 30 s | 0.489 | 0.506 | 0.694 |
+| Carnatic | 60 s | 0.551 | 0.570 | 0.773 |
+| Carnatic | 120 s | 0.422 | 0.485 | 0.719 |
+
+The corrected combined table is
+`results/final/ngram_v1_excerpt_metrics_by_split.csv`.
