@@ -1,6 +1,0 @@
-duration_sec,model,C,max_iter,n_train,n_validation,n_train_plus_validation,n_test,test_metrics_used_for_selection
-5,logistic,10.0,2000,180,60,240,60,False
-10,logistic,1.0,2000,180,60,240,60,False
-20,logistic,10.0,2000,180,60,240,60,False
-30,logistic,10.0,2000,180,60,240,60,False
-60,logistic,1.0,2000,180,60,240,60,False

@@ -4,54 +4,120 @@ This project studies how reliably a rāga can be identified from a short audio
 excerpt taken from an arbitrary point in a full-length performance. The main
 question is how recognition changes as the available context increases.
 
-The Hindustani and Carnatic datasets are treated as separate classification
-tasks. The current controlled experiment is Hindustani; Carnatic is prepared as
-a later replication.
+Hindustani and Carnatic music are evaluated as two separate classification
+tasks. They are not merged into one 70-class problem. The same preprocessing,
+split rules, durations, and baseline models are used for both corpora whenever
+possible.
+
+## Reproducibility setup
+
+Start from a clean checkout of this repository.
+
+### 1. Create the environment
+
+The project uses Python 3.12:
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+The raw-audio extractor also requires `ffmpeg`. On macOS with Homebrew:
+
+```bash
+brew install ffmpeg
+```
+
+### 2. Obtain and place the datasets
+
+Obtain the CompMusic Hindustani Music Dataset and Carnatic Music Dataset
+separately according to their distribution and licensing instructions. This
+repository does not download the datasets automatically.
+
+The expected local layout is:
+
+```text
+data/raw/
+├── RagaDatasetAudio/
+│   ├── Hindustani/audio/      # source .mp3 files
+│   └── Carnatic/audio/        # source .mp3 files
+└── RagaDatasetFeatures/
+    ├── Hindustani/
+    │   ├── _info_/             # mapping and recording metadata
+    │   └── features/           # official .pitch and .tonicFine sidecars
+    └── Carnatic/
+        ├── _info_/
+        └── features/
+```
+
+The exact archive may use slightly different top-level packaging. The paths
+used by this repository are the important part: each corpus needs its audio,
+`.pitch` files, `.tonicFine` files, and `_info_` metadata under the matching
+corpus directory.
+
+## What data the current pipeline uses
+
+We no longer use the old pre-extracted feature table or feature ZIP as the
+primary classifier input. The current context-v2 pipeline decodes the raw MP3
+files and creates reusable frame-level audio caches.
+
+The official sidecars are still used:
+
+- `.pitch` supplies the official pitch track;
+- `.tonicFine` supplies the official fine-tuned tonic used to express pitch
+  relative to Sa.
+
+Therefore, the first baseline is not fully audio-only: its `pitch12` features
+come from the official pitch track and tonic sidecar. Raw audio is processed as
+well so that we can later compare pitch-derived, chroma, mel, MFCC, and other
+representations while preserving frame-level time structure for CNN, recurrent,
+or Transformer-style models.
+
+This design gives us one reusable audio cache rather than recomputing the same
+recordings separately for every future representation. Automatic tonic
+estimation remains a later condition; the current controlled baseline uses the
+official tonic to reduce uncertainty.
 
 ## Preliminary exploration
 
-Before the controlled experiment, we inspected the repository and dataset,
-checked the official pitch and tonic files, examined raw-audio availability,
-tested several feature groups, and compared simple model choices. This also
-revealed practical issues such as a corrupt audio file and the need to split
+Before the controlled experiment, we inspected both dataset layouts, checked
+the official pitch and tonic files, examined raw-audio availability, tested
+several feature groups, and compared simple model choices. This revealed
+practical issues such as a corrupt Hindustani audio file and the need to split
 complete recordings before creating excerpts.
 
-That work was exploratory rather than the main reported experiment. The older
-scripts and intermediate outputs remain in the repository for context, but the
+That work was preliminary exploration rather than the main reported
+experiment. Older scripts and intermediate outputs remain for context, but the
 reproducible study below uses the versioned context-v2 pipeline.
 
-## Dataset and split
+## Dataset and split protocol
 
-The primary data are the CompMusic Hindustani Music Dataset. The original
-collection contains 300 recordings across 30 rāgas. One recording could not be
-decoded, so the current experiment uses 299 recordings.
+The independent unit is the complete recording. Recordings are assigned to
+train, validation, and test before any excerpts are generated. No recording can
+appear in more than one split.
 
-The independent unit is the complete recording. Recordings are split before
-excerpt generation and never cross splits:
-
-| Split | Recordings |
-|---|---:|
-| Train | 179 |
-| Validation | 60 |
-| Test | 60 |
+| Corpus | Classes | Original recordings | Current usable recordings | Split |
+|---|---:|---:|---:|---|
+| Hindustani | 30 | 300 | 299 | 179 train / 60 validation / 60 test |
+| Carnatic | 40 | 480 | 480 | 320 train / 80 validation / 80 test |
 
 Each recording receives one deterministic maximum-context anchor. The 15-,
 30-, 60-, and 120-second examples are nested excerpts from that same anchor.
-Thus, the shorter conditions do not use different starting points. The two
-recordings without 120 seconds of available audio are retained for the other
-durations and omitted only from the 120-second condition.
+The shorter conditions therefore do not use different starting points. A
+recording that is shorter than a requested duration is omitted only from that
+duration; it is not padded or duplicated.
+
+There are currently 297 eligible Hindustani recordings and 477 eligible
+Carnatic recordings for the 120-second condition.
 
 ## Preprocessing and feature extraction
 
-The current extractor uses the raw audio together with the dataset's official
-pitch and tonic sidecars. Audio is converted to mono and resampled to 22,050 Hz.
-We use an STFT with `n_fft=2048` and `hop_length=512`; silence trimming,
-source separation, and augmentation are not used.
+Audio is converted to mono and resampled to 22,050 Hz. The extractor uses an
+STFT with `n_fft=2048` and `hop_length=512`. Silence trimming, source
+separation, and augmentation are not used.
 
-The official fine-tuned tonic is used to express pitch relative to Sa. It is a
-normalization reference, not a classifier feature. The extractor writes one
-compact `.npz` cache per recording and a human-readable feature table. The
-feature table contains these groups:
+The feature bank contains:
 
 - `pitch12_*`: 12-bin tonic-relative pitch histogram;
 - `pitch120_*`: 120-bin tonic-relative pitch distribution;
@@ -60,70 +126,122 @@ feature table contains these groups:
 - `acoustic_*`: 36 mean/std acoustic features, including MFCC, RMS, spectral,
   and zero-crossing features.
 
-This is a feature bank for later experiments. The first baseline intentionally
-uses only `pitch12_*`, so its input is exactly 12 features.
+The first baseline intentionally uses only `pitch12_*`, so its input is exactly
+12 features. The remaining groups are cached for later controlled comparisons.
 
-Run a two-recording smoke test first:
+First build the raw-audio cache from the downloaded recordings. This is the
+stage that decodes MP3 files and computes reusable frame-level audio features.
+It is resumable: existing per-recording caches are reused unless
+`--overwrite` is supplied.
 
 ```bash
-./.venv/bin/python -m src.prepare_context_v2 --corpus Hindustani
+./.venv/bin/python -m src.extract_audio_features \
+  --corpus Hindustani \
+  --durations 15 30 60 120 \
+  --output-dir data/processed/raw_audio/Hindustani
+
+./.venv/bin/python -m src.extract_audio_features \
+  --corpus Carnatic \
+  --durations 15 30 60 120 \
+  --output-dir data/processed/raw_audio/Carnatic
 ```
 
-After the smoke test completes, run the full Hindustani extraction:
+This intermediate cache is written under
+`data/processed/raw_audio/Hindustani/` and
+`data/processed/raw_audio/Carnatic/`. The context-v2 step below creates the
+fixed-duration modeling tables from those caches.
+
+Run a two-recording smoke test for each corpus. Smoke outputs go into a
+separate folder and use the same filenames as full outputs:
 
 ```bash
 ./.venv/bin/python -m src.prepare_context_v2 \
-  --corpus Hindustani --full
+  --corpus Hindustani \
+  --output-dir data/processed/Hindustani_context_v2/smoke
+
+./.venv/bin/python -m src.prepare_context_v2 \
+  --corpus Carnatic \
+  --output-dir data/processed/Carnatic_context_v2/smoke
 ```
 
-The main outputs are written to
-`data/processed/Hindustani_context_v2/`:
+The smoke directories contain `feature_table.csv`,
+`preprocessing_report.json`, and `chromagram_example.png`. After the smoke
+reports pass, run the full extraction at the corpus context-v2 roots:
 
-- `feature_table.csv`: one row per recording-duration pair;
-- `recordings/*.npz`: one frame-level cache per recording;
-- `manifest.csv`: labels, split assignments, anchors, and duration eligibility;
-- `metadata.json`, `preprocessing_config.json`, and
-  `preprocessing_report.json`: reproducibility information and checks;
-- `errors.csv` and `excluded_recordings.csv`: preserved data-quality records.
+```bash
+./.venv/bin/python -m src.prepare_context_v2 \
+  --corpus Hindustani \
+  --full \
+  --output-dir data/processed/Hindustani_context_v2
 
-These generated data files are excluded from Git.
+./.venv/bin/python -m src.prepare_context_v2 \
+  --corpus Carnatic \
+  --full \
+  --output-dir data/processed/Carnatic_context_v2
+```
+
+Outputs are kept separate:
+
+- `data/processed/Hindustani_context_v2/`
+- `data/processed/Carnatic_context_v2/`
+
+Each full output directory contains a `feature_table.csv`, one `.npz` cache per
+recording, a manifest, preprocessing configuration and report, and preserved
+error/exclusion files. These are local generated outputs and can be recreated
+with the commands above.
 
 ## Baseline 1: 12-bin pitch features
 
-The first controlled baseline compares three basic models on the same 12
-tonic-relative pitch features:
+The first controlled baseline compares the same three basic models for both
+corpora:
 
 - multinomial logistic regression;
 - a small MLP;
 - k-nearest neighbors.
 
-For each model and duration, the validation set selects the hyperparameters.
-The selected configuration is then refit on train plus validation. The test set
-is used once at the end and is not used for tuning. Standardization is fitted
-inside each model pipeline using training data only during selection, and
+For each model and duration, hyperparameters are selected using the validation
+recordings. The selected configuration is refit on train plus validation. The
+test set is used once at the end and is not used for tuning. Standardization is
+fitted inside each pipeline using training data only during selection, and
 training plus validation data for the final fit.
 
-Run all three models and all four durations with:
+Run the Hindustani baseline:
 
 ```bash
-./.venv/bin/python -m src.train_context_baseline
+./.venv/bin/python -m src.train_context_baseline \
+  --input-dir data/processed/Hindustani_context_v2 \
+  --output-dir results/final/baseline_1/Hindustani \
+  --durations 15 30 60 120 \
+  --models logistic mlp knn \
+  --seed 271
 ```
 
-The compact results are written to
-`results/context_baseline/Hindustani/`:
+Run the same baseline independently for Carnatic:
+
+```bash
+./.venv/bin/python -m src.train_context_baseline \
+  --input-dir data/processed/Carnatic_context_v2 \
+  --output-dir results/final/baseline_1/Carnatic \
+  --durations 15 30 60 120 \
+  --models logistic mlp knn \
+  --seed 271
+```
+
+Results are written to separate directories. Each contains:
 
 - `baseline_summary.csv`: one row per model and duration;
 - `validation_tuning.csv`: validation scores and selected settings;
 - `per_raga_recall.csv`: test recall for each rāga;
 - `confusion_matrices.csv`: test confusion counts;
-- `confusion_matrix_logistic.png`, `confusion_matrix_mlp.png`, and
-  `confusion_matrix_knn.png`: readable confusion-matrix figures;
+- one confusion-matrix PNG per model;
 - `run_config.json`: the protocol used for the run.
 
-### First controlled results
+## Baseline 1 results
 
-Cells show `Macro-F1 / Top-1 accuracy / Top-3 accuracy` on the held-out test
-recordings.
+Cells show
+`Macro-F1 / Top-1 accuracy / Top-3 accuracy` on held-out test recordings.
+
+### Hindustani
 
 | Context | Logistic regression | MLP | kNN |
 |---|---|---|---|
@@ -132,55 +250,57 @@ recordings.
 | 60 s | 0.522 / 0.550 / 0.750 | 0.453 / 0.483 / 0.733 | 0.227 / 0.283 / 0.583 |
 | 120 s | 0.556 / 0.583 / 0.817 | 0.539 / 0.583 / 0.767 | 0.355 / 0.383 / 0.600 |
 
-These are initial controlled results, not a final claim about the best possible
-model. Performance improves with more context, and logistic regression is the
-strongest of these three controls on this representation. The 15- and
-60-second selected MLP configurations reached the iteration limit; this is
-recorded in `baseline_summary.csv`.
+Performance improves with more context, and logistic regression is the
+strongest of these three controls on this representation. These are initial
+controlled results, not a claim about the best possible model.
+
+One Hindustani Jōg recording could not be decoded because its MP3 file was
+corrupt. It was excluded entirely, leaving 299 usable recordings and a final
+179/60/60 train/validation/test split. Two other recordings were valid but
+shorter than 120 seconds: Madhukauns in validation (115.1 seconds) and Śrī in
+training (97.5 seconds). They remain in the 15-, 30-, and 60-second conditions
+but are omitted from the 120-second condition, which therefore has 178 train,
+59 validation, and 60 test recordings.
+
+### Carnatic
+
+| Context | Logistic regression | MLP | kNN |
+|---|---|---|---|
+| 15 s | 0.266 / 0.304 / 0.532 | 0.202 / 0.253 / 0.544 | 0.180 / 0.203 / 0.354 |
+| 30 s | 0.272 / 0.313 / 0.588 | 0.259 / 0.313 / 0.538 | 0.151 / 0.163 / 0.200 |
+| 60 s | 0.443 / 0.475 / 0.700 | 0.288 / 0.325 / 0.638 | 0.248 / 0.288 / 0.450 |
+| 120 s | 0.540 / 0.563 / 0.750 | 0.529 / 0.550 / 0.713 | 0.370 / 0.413 / 0.613 |
+
+Two otherwise duration-eligible Carnatic 15-second excerpts had no valid
+voiced-pitch frames in the official pitch track: Pūrvīkaḷyāṇi in the test split
+and Śaṅkarābharaṇaṁ in the training split. This does not mean that the audio was
+missing or silent; it means that the pitch tracker did not identify a reliable
+fundamental frequency in those windows. A `pitch12` histogram cannot be formed
+without pitch values, so these rows were excluded only from the pitch12 model.
+Raw-audio representations can still use the excerpts. The condition therefore
+has 319 training and 79 test excerpts; the exact handling is recorded in
+`results/final/baseline_1/Carnatic/run_config.json`.
+
+The compact result organization is:
+
+- `results/final/baseline_1/Hindustani/`: current controlled Hindustani
+  baseline;
+- `results/final/baseline_1/Carnatic/`: current controlled Carnatic baseline;
+- `results/preliminary/`: older exploratory baseline outputs, retained for
+  context but not part of Baseline 1.
 
 ## Visual inspection
 
-To generate example chromagram heatmaps from the cached features:
+Generate example chromagram heatmaps from the cached features with:
 
 ```bash
-./.venv/bin/python -m src.plot_context_chromagrams
+./.venv/bin/python -m src.plot_context_chromagrams \
+  --root data/processed/Hindustani_context_v2
+
+./.venv/bin/python -m src.plot_context_chromagrams \
+  --root data/processed/Carnatic_context_v2
 ```
 
-The plots are written under
-`data/processed/Hindustani_context_v2/`, including representative samples and
-a nested 15/30/60/120-second example.
-
-## Carnatic replication
-
-Carnatic is kept separate from Hindustani. First run its smoke test:
-
-```bash
-./.venv/bin/python -m src.prepare_context_v2 --corpus Carnatic
-```
-
-If the report is valid, run the full extraction with:
-
-```bash
-./.venv/bin/python -m src.prepare_context_v2 \
-  --corpus Carnatic --full
-```
-
-Carnatic outputs are written separately under
-`data/processed/Carnatic_context_v2/`. A Carnatic baseline should be run only
-after this separate preprocessing step is checked.
-
-## Environment
-
-The project uses Python 3.12. From the repository root:
-
-```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
-
-Datasets, raw audio, generated feature caches, virtual environments, model
-checkpoints, and secrets should not be committed to Git. The compact baseline
-CSV summaries and PNG figures under `results/context_baseline/` are the
-human-readable results intended to accompany the experiment; logs and large
-exploratory result grids should remain local.
+The plots are written under the corresponding context-v2 directory. The
+notebooks are for exploratory inspection and visualization; the reproducible
+extraction and training commands are the scripts under `src/`.
