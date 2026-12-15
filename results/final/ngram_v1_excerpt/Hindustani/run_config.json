@@ -1,0 +1,29 @@
+{
+  "corpus": "Hindustani",
+  "baseline_name": "ngram_v1_excerpt",
+  "input_dir": "data/processed/Hindustani_ngram_v1",
+  "output_dir": "results/final/ngram_v1_excerpt/Hindustani",
+  "feature_group": "tonic-relative pitch-event 3-gram TF-IDF",
+  "model": "multinomial logistic regression",
+  "loss": "multiclass log-loss",
+  "regularization": "L2 through LogisticRegression(C)",
+  "candidate_C": [
+    0.01,
+    0.1,
+    1.0,
+    10.0
+  ],
+  "ngram_size": 3,
+  "selection_unit": "segment",
+  "seed": 271,
+  "recording_split_policy": "windows inherit complete-recording split",
+  "evaluation_primary": "mean window probabilities per recording",
+  "hardware": {
+    "platform": "macOS-15.5-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.12.7",
+    "torch": "2.15.0"
+  },
+  "checkpoint_dir": "/Users/japjikaurbatra/Desktop/CS271/raag_guesser/checkpoints/ngram_v1_excerpt/Hindustani",
+  "checkpoint_policy": "one local .joblib checkpoint per duration; checkpoints are ignored by Git"
+}
