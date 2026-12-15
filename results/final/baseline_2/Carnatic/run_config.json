@@ -12,12 +12,20 @@
   ],
   "seed": 271,
   "device": "cpu",
+  "hardware": {
+    "platform": "macOS-15.5-arm64-arm-64bit",
+    "machine": "arm64",
+    "processor": "arm",
+    "python": "3.12.7",
+    "torch": "2.15.0"
+  },
   "temporal_pooling": "mean-pool to 10 frames per second",
   "log_transform": "log1p applied before normalization",
   "normalization": "per-bin mean/std fitted on training recordings only",
   "validation_selection": "validation Macro-F1, then validation Top-1, then validation Top-3",
   "final_fit": "selected configuration refit on train plus validation for the selected validation epoch count",
   "test_used_for_selection": false,
+  "runtime_definition": "test_inference_time_sec and test_inference_ms_per_excerpt measure CNN prediction on already-loaded test sequences; preprocessing and training are excluded",
   "candidate_configs": [
     {
       "learning_rate": 0.001,
@@ -41,6 +49,7 @@
     "validation_tuning.csv",
     "per_raga_recall.csv",
     "confusion_matrices.csv",
+    "metrics_by_split.csv",
     "confusion_matrix_cnn.png"
   ]
 }

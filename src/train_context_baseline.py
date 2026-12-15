@@ -29,7 +29,13 @@ import numpy as np
 import pandas as pd
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, recall_score
+from sklearn.metrics import (
+    accuracy_score,
+    confusion_matrix,
+    f1_score,
+    precision_score,
+    recall_score,
+)
 from sklearn.neural_network import MLPClassifier
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
@@ -45,6 +51,22 @@ DEFAULT_INPUT = PROJECT_ROOT / "data" / "processed" / "Hindustani_context_v2"
 DEFAULT_OUTPUT = PROJECT_ROOT / "results" / "final" / "baseline_1" / "Hindustani"
 DURATIONS = (15, 30, 60, 120)
 MODELS = ("logistic", "mlp", "knn")
+
+
+def write_combined_metrics_table(output_dir: Path) -> None:
+    """Combine the per-corpus split tables into one compact baseline table."""
+    final_dir = output_dir.parent.parent
+    frames = []
+    for corpus_name in ("Hindustani", "Carnatic"):
+        metrics_path = final_dir / "baseline_1" / corpus_name / "metrics_by_split.csv"
+        if metrics_path.exists():
+            frame = pd.read_csv(metrics_path)
+            frame.insert(0, "baseline", "baseline_1")
+            frames.append(frame)
+    if frames:
+        pd.concat(frames, ignore_index=True).sort_values(
+            ["corpus", "model", "duration_sec", "split"]
+        ).to_csv(final_dir / "baseline_1_metrics_by_split.csv", index=False)
 
 
 def parse_args() -> argparse.Namespace:
@@ -102,12 +124,31 @@ def metrics_from_probabilities(
     y_pred = np.argmax(probabilities, axis=1)
     top_k = min(3, class_count)
     top_indices = np.argsort(probabilities, axis=1)[:, -top_k:]
+    labels = np.arange(class_count)
     metrics = {
         "macro_f1": float(
             f1_score(
                 y_true,
                 y_pred,
-                labels=np.arange(class_count),
+                labels=labels,
+                average="macro",
+                zero_division=0,
+            )
+        ),
+        "macro_precision": float(
+            precision_score(
+                y_true,
+                y_pred,
+                labels=labels,
+                average="macro",
+                zero_division=0,
+            )
+        ),
+        "macro_recall": float(
+            recall_score(
+                y_true,
+                y_pred,
+                labels=labels,
                 average="macro",
                 zero_division=0,
             )
@@ -217,7 +258,12 @@ def fit_and_evaluate(
     seed: int,
     class_names: list[str],
     class_to_index: dict[str, int],
-) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:
+) -> tuple[
+    dict[str, Any],
+    list[dict[str, Any]],
+    list[dict[str, Any]],
+    dict[str, dict[str, float]],
+]:
     duration_mask = (
         table["requested_duration_sec"].eq(duration)
         & feature_eligible
@@ -226,6 +272,19 @@ def fit_and_evaluate(
     validation_mask = duration_mask & table["split"].eq("validation").to_numpy()
     test_mask = duration_mask & table["split"].eq("test").to_numpy()
     y = table["raga_name"].map(class_to_index).to_numpy(dtype=int)
+    selection_model = make_model(model_name, config, seed)
+    selection_model.fit(X[train_mask], y[train_mask])
+    train_metrics, _ = metrics_from_probabilities(
+        selection_model.predict_proba(X[train_mask]),
+        y[train_mask],
+        len(class_names),
+    )
+    validation_metrics, _ = metrics_from_probabilities(
+        selection_model.predict_proba(X[validation_mask]),
+        y[validation_mask],
+        len(class_names),
+    )
+
     model = make_model(model_name, config, seed)
     start = time.perf_counter()
     model.fit(X[train_mask | validation_mask], y[train_mask | validation_mask])
@@ -261,9 +320,26 @@ def fit_and_evaluate(
         "fit_time_sec": fit_time,
         "test_inference_time_sec": inference_time,
         "test_inference_ms_per_excerpt": 1000.0 * inference_time / max(1, int(test_mask.sum())),
+        "train_macro_f1": train_metrics["macro_f1"],
+        "train_macro_precision": train_metrics["macro_precision"],
+        "train_macro_recall": train_metrics["macro_recall"],
+        "train_top1_accuracy": train_metrics["top1_accuracy"],
+        "train_top3_accuracy": train_metrics["top3_accuracy"],
+        "validation_macro_f1": validation_metrics["macro_f1"],
+        "validation_macro_precision": validation_metrics["macro_precision"],
+        "validation_macro_recall": validation_metrics["macro_recall"],
+        "validation_top1_accuracy": validation_metrics["top1_accuracy"],
+        "validation_top3_accuracy": validation_metrics["top3_accuracy"],
         "test_macro_f1": test_metrics["macro_f1"],
+        "test_macro_precision": test_metrics["macro_precision"],
+        "test_macro_recall": test_metrics["macro_recall"],
         "test_top1_accuracy": test_metrics["top1_accuracy"],
         "test_top3_accuracy": test_metrics["top3_accuracy"],
+    }
+    split_metrics = {
+        "train": train_metrics,
+        "validation": validation_metrics,
+        "test": test_metrics,
     }
     recall_rows = [
         {
@@ -286,7 +362,7 @@ def fit_and_evaluate(
         for pred_index in range(len(class_names))
         if matrix[true_index, pred_index] != 0
     ]
-    return summary, recall_rows, matrix_rows
+    return summary, recall_rows, matrix_rows, split_metrics
 
 
 def plot_confusion_panels(
@@ -339,6 +415,7 @@ def run(args: argparse.Namespace) -> None:
     tuning_rows: list[dict[str, Any]] = []
     recall_rows: list[dict[str, Any]] = []
     matrix_rows: list[dict[str, Any]] = []
+    split_metric_rows: list[dict[str, Any]] = []
     matrices_by_model: dict[str, dict[int, np.ndarray]] = {model: {} for model in args.models}
 
     for model_name in args.models:
@@ -355,7 +432,7 @@ def run(args: argparse.Namespace) -> None:
             )
             tuning_rows.extend(tuning)
             selected_tuning = next(row for row in tuning if row["selected"] == 1)
-            summary, recalls, matrix = fit_and_evaluate(
+            summary, recalls, matrix, split_metrics = fit_and_evaluate(
                 table,
                 X,
                 feature_eligible,
@@ -379,6 +456,30 @@ def run(args: argparse.Namespace) -> None:
             summary_rows.append(summary)
             recall_rows.extend(recalls)
             matrix_rows.extend(matrix)
+            for split_name, metrics in split_metrics.items():
+                split_metric_rows.append(
+                    {
+                        "corpus": corpus,
+                        "feature_group": "pitch12",
+                        "model": model_name,
+                        "duration_sec": duration,
+                        "split": split_name,
+                        "n_samples": int(
+                            summary[
+                                {
+                                    "train": "n_train",
+                                    "validation": "n_validation",
+                                    "test": "n_test",
+                                }[split_name]
+                            ]
+                        ),
+                        "macro_f1": metrics["macro_f1"],
+                        "macro_precision": metrics["macro_precision"],
+                        "macro_recall": metrics["macro_recall"],
+                        "top1_accuracy": metrics["top1_accuracy"],
+                        "top3_accuracy": metrics["top3_accuracy"],
+                    }
+                )
             matrices_by_model[model_name][duration] = np.zeros(
                 (len(class_names), len(class_names)), dtype=int
             )
@@ -414,6 +515,10 @@ def run(args: argparse.Namespace) -> None:
     pd.DataFrame(matrix_rows).sort_values(
         ["model", "duration_sec", "true_raga", "predicted_raga"]
     ).to_csv(output_dir / "confusion_matrices.csv", index=False)
+    pd.DataFrame(split_metric_rows).sort_values(
+        ["model", "duration_sec", "split"]
+    ).to_csv(output_dir / "metrics_by_split.csv", index=False)
+    write_combined_metrics_table(output_dir)
     for model_name, matrices in matrices_by_model.items():
         plot_confusion_panels(output_dir, model_name, matrices, class_names, corpus)
 
@@ -447,6 +552,8 @@ def run(args: argparse.Namespace) -> None:
             "validation_tuning.csv",
             "per_raga_recall.csv",
             "confusion_matrices.csv",
+            "metrics_by_split.csv",
+            "results/final/baseline_1_metrics_by_split.csv",
             "confusion_matrix_logistic.png",
             "confusion_matrix_mlp.png",
             "confusion_matrix_knn.png",
@@ -465,7 +572,10 @@ def run(args: argparse.Namespace) -> None:
         "Rows with nonfinite pitch12 values were excluded from the affected "
         "duration-specific split and recorded in `run_config.json`.\n\n"
         "- `baseline_summary.csv`: one intuitive row per model and duration.\n"
+        "  It includes test inference time in seconds and milliseconds per excerpt.\n"
+        "  It also includes train, validation, and test metrics.\n"
         "- `validation_tuning.csv`: compact candidate settings and validation scores.\n"
+        "- `metrics_by_split.csv`: readable train/validation/test metric table.\n"
         "- `per_raga_recall.csv`: final test recall by raga.\n"
         "- `confusion_matrices.csv`: nonzero final test confusion counts.\n"
         "- `confusion_matrix_*.png`: one four-duration figure per model.\n",

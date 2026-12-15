@@ -190,6 +190,22 @@ recording, a manifest, preprocessing configuration and report, and preserved
 error/exclusion files. These are local generated outputs and can be recreated
 with the commands above.
 
+## Visual inspection
+
+Generate example chromagram heatmaps from the cached features with:
+
+```bash
+./.venv/bin/python -m src.plot_context_chromagrams \
+  --root data/processed/Hindustani_context_v2
+
+./.venv/bin/python -m src.plot_context_chromagrams \
+  --root data/processed/Carnatic_context_v2
+```
+
+The plots are written under the corresponding context-v2 directory. The
+notebooks are for exploratory inspection and visualization; the reproducible
+extraction and training commands are the scripts under `src/`.
+
 ## Baseline 1: 12-bin pitch features
 
 The first controlled baseline compares the same three basic models for both
@@ -204,6 +220,25 @@ recordings. The selected configuration is refit on train plus validation. The
 test set is used once at the end and is not used for tuning. Standardization is
 fitted inside each pipeline using training data only during selection, and
 training plus validation data for the final fit.
+
+### Baseline 1 model definitions
+
+All three models receive the same 12-element `pitch12` vector. Each model is
+inside a pipeline with `StandardScaler`; the scaler is fitted only on the
+relevant training recordings.
+
+| Model | Training objective and settings |
+|---|---|
+| Logistic regression | Multiclass log-loss with L2 regularization. `C` is selected from `0.01, 0.1, 1, 10, 100`; `max_iter=2000`; solver and penalty use scikit-learn defaults (`lbfgs` and L2); `random_state=271`. |
+| MLP | Multiclass cross-entropy/log-loss; ReLU hidden units; Adam optimizer; hidden layers selected from `[16]`, `[32]`, and `[32, 16]`; `alpha` selected from `1e-4` and `1e-2`; `batch_size=32`; `max_iter=1000`; `early_stopping=False`; `random_state=271`. |
+| kNN | No learned loss function. Euclidean distance with `n_neighbors` selected from `1, 3, 5, 7` and `weights` selected from `uniform` or `distance`. |
+
+No class weighting, oversampling, or data augmentation is used in Baseline 1.
+
+For every duration, validation Macro-F1 is the primary selection criterion,
+followed by validation Top-1 and Top-3 accuracy as tie-breakers. The complete
+candidate settings and validation scores are recorded in
+`validation_tuning.csv`.
 
 Run the Hindustani baseline:
 
@@ -231,10 +266,19 @@ Results are written to separate directories. Each contains:
 
 - `baseline_summary.csv`: one row per model and duration;
 - `validation_tuning.csv`: validation scores and selected settings;
+- `metrics_by_split.csv`: train, validation, and test precision, recall, F1,
+  Top-1, and Top-3 scores;
 - `per_raga_recall.csv`: test recall for each rāga;
 - `confusion_matrices.csv`: test confusion counts;
 - one confusion-matrix PNG per model;
 - `run_config.json`: the protocol used for the run.
+
+`baseline_summary.csv` also reports `test_inference_time_sec` and
+`test_inference_ms_per_excerpt` for every model and duration. These measure
+prediction on already-loaded test features; preprocessing and training are not
+included. Hardware and software details are recorded in `run_config.json`.
+For one compact table covering both corpora, see
+`results/final/baseline_1_metrics_by_split.csv`.
 
 ## Baseline 1 results
 
@@ -291,12 +335,33 @@ The compact result organization is:
 
 ## Baseline 2: temporal CNN
 
-Baseline 2 uses the frame-level `chroma120` matrices computed from raw audio.
-Each sequence is mean-pooled to 10 frames per second, transformed with
-`log1p`, and standardized using per-bin statistics learned from training
-recordings only. The model is a small two-layer 1D CNN. It uses the official
-tonic for relative chroma normalization, but does not use the aggregated
-`pitch12` feature table.
+Baseline 2 uses frame-level, tonic-relative 120-bin chromagrams from raw audio.
+Each excerpt is represented as a sequence at 10 frames per second, standardized
+using training recordings only. The input to the CNN is `[batch, 120, time]`.
+
+### Architecture and training
+
+This is a small two-layer **1D temporal CNN**:
+
+| Stage | Operation |
+|---|---|
+| Input | `[batch, 120, T]` |
+| 1 | `Conv1d(120, 32, kernel_size=7, padding=3)` → BatchNorm1d → ReLU |
+| 2 | `MaxPool1d(kernel_size=4)` |
+| 3 | `Conv1d(32, 64, kernel_size=7, padding=3)` → BatchNorm1d → ReLU |
+| 4 | `MaxPool1d(kernel_size=4)` |
+| 5 | `AdaptiveAvgPool1d(1)` → Dropout `p=0.25` |
+| 6 | `Linear(64, number_of_ragas)` producing class logits |
+
+Training uses `CrossEntropyLoss`, Adam, batch size 16, a maximum of 25 epochs,
+and early stopping after 5 epochs without validation Macro-F1 improvement.
+Validation tuning searches four learning-rate/weight-decay pairs:
+`(1e-3, 1e-4)`, `(1e-3, 1e-3)`, `(3e-4, 1e-4)`, and `(3e-4, 1e-3)`.
+
+The selected model is refit on train plus validation before the final test
+evaluation. The selected epoch and candidate settings are recorded in
+`validation_tuning.csv`; metrics and inference runtime are in
+`baseline_summary.csv`.
 
 Run the Hindustani CNN:
 
@@ -325,7 +390,13 @@ Run the same CNN independently for Carnatic:
 The compact outputs are stored under
 `results/final/baseline_2/{Hindustani,Carnatic}/`. The CNN checkpoints are not
 saved. The result directories contain the summary metrics, validation tuning
-table, per-rāga recall, confusion matrix counts and figure, and `run_config.json`.
+table, split metrics, per-rāga recall, confusion matrix counts and figure, and
+`run_config.json`.
+`--device auto` uses MPS when available and otherwise CPU; the selected device
+and hardware are recorded in `run_config.json`. The summary reports test
+inference time in seconds and milliseconds per excerpt, excluding preprocessing
+and training. For one compact table covering both corpora, see
+`results/final/baseline_2_metrics_by_split.csv`.
 
 ### Initial Baseline 2 results
 
@@ -347,18 +418,5 @@ These are the first CNN results, not a claim that this architecture is
 optimized. In this initial comparison, the temporal raw-audio chroma CNN is
 weaker than the simple `pitch12` control, especially for Carnatic.
 
-## Visual inspection
-
-Generate example chromagram heatmaps from the cached features with:
-
-```bash
-./.venv/bin/python -m src.plot_context_chromagrams \
-  --root data/processed/Hindustani_context_v2
-
-./.venv/bin/python -m src.plot_context_chromagrams \
-  --root data/processed/Carnatic_context_v2
-```
-
-The plots are written under the corresponding context-v2 directory. The
-notebooks are for exploratory inspection and visualization; the reproducible
-extraction and training commands are the scripts under `src/`.
+The train/validation/test split metrics are in
+`results/final/baseline_2_metrics_by_split.csv`.

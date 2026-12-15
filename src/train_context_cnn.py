@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import platform
 import random
 import time
 from pathlib import Path
@@ -32,7 +33,13 @@ import matplotlib
 import numpy as np
 import pandas as pd
 import torch
-from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, recall_score
+from sklearn.metrics import (
+    accuracy_score,
+    confusion_matrix,
+    f1_score,
+    precision_score,
+    recall_score,
+)
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
@@ -54,6 +61,22 @@ CANDIDATE_CONFIGS = (
     {"learning_rate": 3e-4, "weight_decay": 1e-4},
     {"learning_rate": 3e-4, "weight_decay": 1e-3},
 )
+
+
+def write_combined_metrics_table(output_dir: Path) -> None:
+    """Combine the per-corpus split tables into one compact baseline table."""
+    final_dir = output_dir.parent.parent
+    frames = []
+    for corpus_name in ("Hindustani", "Carnatic"):
+        metrics_path = final_dir / "baseline_2" / corpus_name / "metrics_by_split.csv"
+        if metrics_path.exists():
+            frame = pd.read_csv(metrics_path)
+            frame.insert(0, "baseline", "baseline_2")
+            frames.append(frame)
+    if frames:
+        pd.concat(frames, ignore_index=True).sort_values(
+            ["corpus", "model", "duration_sec", "split"]
+        ).to_csv(final_dir / "baseline_2_metrics_by_split.csv", index=False)
 
 
 def parse_args() -> argparse.Namespace:
@@ -203,12 +226,31 @@ def metrics_from_logits(
 ) -> tuple[dict[str, float], np.ndarray]:
     predictions = np.argmax(logits, axis=1)
     top_indices = np.argsort(logits, axis=1)[:, -min(3, class_count):]
+    labels = np.arange(class_count)
     metrics = {
         "macro_f1": float(
             f1_score(
                 y_true,
                 predictions,
-                labels=np.arange(class_count),
+                labels=labels,
+                average="macro",
+                zero_division=0,
+            )
+        ),
+        "macro_precision": float(
+            precision_score(
+                y_true,
+                predictions,
+                labels=labels,
+                average="macro",
+                zero_division=0,
+            )
+        ),
+        "macro_recall": float(
+            recall_score(
+                y_true,
+                predictions,
+                labels=labels,
                 average="macro",
                 zero_division=0,
             )
@@ -272,7 +314,7 @@ def train_with_validation(
     config: dict[str, Any],
     seed: int,
     device: torch.device,
-) -> tuple[dict[str, Any], dict[str, float], float]:
+) -> tuple[dict[str, Any], dict[str, float], dict[str, float], float]:
     seed_everything(seed)
     model = make_model(class_count, device)
     optimizer = torch.optim.Adam(
@@ -315,6 +357,13 @@ def train_with_validation(
                 break
     if best_state is None or best_metrics is None:
         raise RuntimeError("CNN training did not produce a validation state")
+    model.load_state_dict(best_state)
+    train_metrics, _, _ = evaluate_model(
+        model, train_loader, device, class_count
+    )
+    best_metrics, _, _ = evaluate_model(
+        model, validation_loader, device, class_count
+    )
     elapsed = time.perf_counter() - start
     return (
         {
@@ -325,6 +374,7 @@ def train_with_validation(
             "best_epoch": best_epoch,
             "state_dict": best_state,
         },
+        train_metrics,
         best_metrics,
         elapsed,
     )
@@ -409,6 +459,7 @@ def run(args: argparse.Namespace) -> None:
     tuning_rows: list[dict[str, Any]] = []
     recall_rows: list[dict[str, Any]] = []
     matrix_rows: list[dict[str, Any]] = []
+    split_metric_rows: list[dict[str, Any]] = []
     matrices: dict[int, np.ndarray] = {}
     class_names: list[str] | None = None
 
@@ -432,10 +483,11 @@ def run(args: argparse.Namespace) -> None:
         X_test, y_test = X[test_indices], y[test_indices]
 
         selected_config: dict[str, Any] | None = None
+        selected_train_metrics: dict[str, float] | None = None
         selected_metrics: dict[str, float] | None = None
         selected_fit_time = 0.0
         for candidate_index, candidate in enumerate(CANDIDATE_CONFIGS):
-            config, validation_metrics, fit_time = train_with_validation(
+            config, train_metrics, validation_metrics, fit_time = train_with_validation(
                 X_train,
                 y_train,
                 X_validation,
@@ -451,7 +503,14 @@ def run(args: argparse.Namespace) -> None:
                     "model": "cnn",
                     "candidate_index": candidate_index,
                     "config": json_config(config),
+                    "train_macro_f1": train_metrics["macro_f1"],
+                    "train_macro_precision": train_metrics["macro_precision"],
+                    "train_macro_recall": train_metrics["macro_recall"],
+                    "train_top1_accuracy": train_metrics["top1_accuracy"],
+                    "train_top3_accuracy": train_metrics["top3_accuracy"],
                     "validation_macro_f1": validation_metrics["macro_f1"],
+                    "validation_macro_precision": validation_metrics["macro_precision"],
+                    "validation_macro_recall": validation_metrics["macro_recall"],
                     "validation_top1_accuracy": validation_metrics["top1_accuracy"],
                     "validation_top3_accuracy": validation_metrics["top3_accuracy"],
                     "fit_time_sec": fit_time,
@@ -474,9 +533,14 @@ def run(args: argparse.Namespace) -> None:
                     **config,
                     "candidate_index": candidate_index,
                 }
+                selected_train_metrics = train_metrics
                 selected_metrics = validation_metrics
                 selected_fit_time = fit_time
-        assert selected_config is not None and selected_metrics is not None
+        assert (
+            selected_config is not None
+            and selected_train_metrics is not None
+            and selected_metrics is not None
+        )
         for row in tuning_rows:
             if row["duration_sec"] == duration and row["model"] == "cnn":
                 row["selected"] = int(
@@ -527,14 +591,47 @@ def run(args: argparse.Namespace) -> None:
                 * inference_time
                 / max(1, len(test_indices)),
                 "test_macro_f1": test_metrics["macro_f1"],
+                "test_macro_precision": test_metrics["macro_precision"],
+                "test_macro_recall": test_metrics["macro_recall"],
                 "test_top1_accuracy": test_metrics["top1_accuracy"],
                 "test_top3_accuracy": test_metrics["top3_accuracy"],
+                "train_macro_f1": selected_train_metrics["macro_f1"],
+                "train_macro_precision": selected_train_metrics["macro_precision"],
+                "train_macro_recall": selected_train_metrics["macro_recall"],
+                "train_top1_accuracy": selected_train_metrics["top1_accuracy"],
+                "train_top3_accuracy": selected_train_metrics["top3_accuracy"],
                 "validation_macro_f1": selected_metrics["macro_f1"],
+                "validation_macro_precision": selected_metrics["macro_precision"],
+                "validation_macro_recall": selected_metrics["macro_recall"],
                 "validation_top1_accuracy": selected_metrics["top1_accuracy"],
                 "validation_top3_accuracy": selected_metrics["top3_accuracy"],
                 "device": str(device),
             }
         )
+        for split_name, metrics in (
+            ("train", selected_train_metrics),
+            ("validation", selected_metrics),
+            ("test", test_metrics),
+        ):
+            split_metric_rows.append(
+                {
+                    "corpus": args.corpus,
+                    "feature_group": "chroma120_sequence",
+                    "model": "cnn",
+                    "duration_sec": duration,
+                    "split": split_name,
+                    "n_samples": {
+                        "train": len(train_indices),
+                        "validation": len(validation_indices),
+                        "test": len(test_indices),
+                    }[split_name],
+                    "macro_f1": metrics["macro_f1"],
+                    "macro_precision": metrics["macro_precision"],
+                    "macro_recall": metrics["macro_recall"],
+                    "top1_accuracy": metrics["top1_accuracy"],
+                    "top3_accuracy": metrics["top3_accuracy"],
+                }
+            )
         recall_rows.extend(
             {
                 "model": "cnn",
@@ -574,6 +671,10 @@ def run(args: argparse.Namespace) -> None:
     pd.DataFrame(matrix_rows).sort_values(
         ["model", "duration_sec", "true_raga", "predicted_raga"]
     ).to_csv(output_dir / "confusion_matrices.csv", index=False)
+    pd.DataFrame(split_metric_rows).sort_values(
+        ["model", "duration_sec", "split"]
+    ).to_csv(output_dir / "metrics_by_split.csv", index=False)
+    write_combined_metrics_table(output_dir)
     plot_confusion(output_dir, matrices, class_names, args.corpus)
 
     run_config = {
@@ -585,18 +686,28 @@ def run(args: argparse.Namespace) -> None:
         "durations_sec": list(durations),
         "seed": args.seed,
         "device": str(device),
+        "hardware": {
+            "platform": platform.platform(),
+            "machine": platform.machine(),
+            "processor": platform.processor(),
+            "python": platform.python_version(),
+            "torch": torch.__version__,
+        },
         "temporal_pooling": "mean-pool to 10 frames per second",
         "log_transform": "log1p applied before normalization",
         "normalization": "per-bin mean/std fitted on training recordings only",
         "validation_selection": "validation Macro-F1, then validation Top-1, then validation Top-3",
         "final_fit": "selected configuration refit on train plus validation for the selected validation epoch count",
         "test_used_for_selection": False,
+        "runtime_definition": "test_inference_time_sec and test_inference_ms_per_excerpt measure CNN prediction on already-loaded test sequences; preprocessing and training are excluded",
         "candidate_configs": [dict(config) for config in CANDIDATE_CONFIGS],
         "outputs": [
             "baseline_summary.csv",
             "validation_tuning.csv",
             "per_raga_recall.csv",
             "confusion_matrices.csv",
+            "metrics_by_split.csv",
+            "results/final/baseline_2_metrics_by_split.csv",
             "confusion_matrix_cnn.png",
         ],
     }
@@ -611,7 +722,10 @@ def run(args: argparse.Namespace) -> None:
         "recordings; the selected model was refit on train plus validation "
         "before one final test evaluation.\n\n"
         "- `baseline_summary.csv`: one row for the CNN at each duration.\n"
+        "  It includes test inference time in seconds and milliseconds per excerpt.\n"
+        "  It also includes train, validation, and test metrics.\n"
         "- `validation_tuning.csv`: candidate settings and validation scores.\n"
+        "- `metrics_by_split.csv`: readable train/validation/test metric table.\n"
         "- `per_raga_recall.csv`: final test recall by raga.\n"
         "- `confusion_matrices.csv`: nonzero final test confusion counts.\n"
         "- `confusion_matrix_cnn.png`: four-duration confusion-matrix figure.\n"
