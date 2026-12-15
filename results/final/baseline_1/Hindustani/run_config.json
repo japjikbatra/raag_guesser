@@ -1,0 +1,32 @@
+{
+  "corpus": "Hindustani",
+  "input_dir": "data/processed/Hindustani_context_v2",
+  "feature_group": "pitch12",
+  "durations_sec": [
+    15,
+    30,
+    60,
+    120
+  ],
+  "models": [
+    "logistic",
+    "mlp",
+    "knn"
+  ],
+  "seed": 271,
+  "validation_selection": "validation Macro-F1, then validation Top-1, then validation Top-3",
+  "final_fit": "selected configuration refit on train plus validation",
+  "test_used_for_selection": false,
+  "standardization": "StandardScaler fitted inside each pipeline on training rows for selection and train+validation rows for final fit",
+  "feature_eligibility": "Rows with nonfinite pitch12 values are excluded from the duration-specific model split; common_eligible remains the audio-duration check",
+  "nonfinite_pitch12_rows_excluded": 0,
+  "outputs": [
+    "baseline_summary.csv",
+    "validation_tuning.csv",
+    "per_raga_recall.csv",
+    "confusion_matrices.csv",
+    "confusion_matrix_logistic.png",
+    "confusion_matrix_mlp.png",
+    "confusion_matrix_knn.png"
+  ]
+}

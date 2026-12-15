@@ -1,0 +1,61 @@
+{
+  "corpus": "Hindustani",
+  "durations_sec": [15, 30, 60, 120],
+  "anchor_source": "data/processed/raw_audio/Hindustani/recordings_manifest.csv",
+  "anchor_policy": "reuse the existing deterministic max-120-second anchor; nested durations share it",
+  "sample_rate": 22050,
+  "n_fft": 2048,
+  "hop_length": 512,
+  "chroma_method": "STFT frequency-bin folding into 120 tonic-relative bins",
+  "audio_preprocessing": {
+    "mono": true,
+    "resample": true,
+    "source_separation": false,
+    "trim_silence": false,
+    "energy_trimming": false,
+    "augmentation": false
+  },
+  "tonic_source": "official .tonicFine sidecar",
+  "pitch_features": {
+    "pitch12_bins": 12,
+    "pitch12_bin_width_cents": 100,
+    "pitch120_bins": 120,
+    "pitch120_bin_width_cents": 10,
+    "octave_fold": true
+  },
+  "melodic_features": [
+    "voiced_frame_proportion",
+    "median_relative_pitch_cents",
+    "relative_pitch_std_cents",
+    "relative_pitch_iqr_cents",
+    "relative_pitch_p05_p95_range_cents",
+    "mean_absolute_interval_cents",
+    "interval_std_cents",
+    "upward_movement_proportion",
+    "downward_movement_proportion",
+    "held_movement_proportion",
+    "mean_pitch_event_duration_sec",
+    "pitch_event_duration_std_sec",
+    "pitch_events_per_second"
+  ],
+  "event_tokenization": {
+    "quantization_cents": 10,
+    "hold_threshold_cents": 20,
+    "rest_threshold_sec": 0.1,
+    "smoothing_width_frames": 1,
+    "note": "Project-defined initial tokenization; this is not a reproduction of a paper-specific schema."
+  },
+  "acoustic_features": {
+    "mfcc_count": 13,
+    "summary_statistics": ["mean", "std"],
+    "other_channels": [
+      "rms",
+      "spectral_centroid",
+      "spectral_bandwidth",
+      "spectral_rolloff",
+      "zero_crossing_rate"
+    ]
+  },
+  "storage_policy": "one maximum-context NPZ per recording; duration rows index nested slices",
+  "standardization": "not performed during extraction; fit on training rows only"
+}
