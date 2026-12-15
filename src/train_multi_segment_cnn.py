@@ -67,6 +67,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--dropout", type=float, default=DEFAULT_DROPOUT)
     parser.add_argument("--patience", type=int, default=DEFAULT_PATIENCE)
     parser.add_argument("--baseline-name", default="baseline_2_5")
+    parser.add_argument(
+        "--checkpoint-dir",
+        type=Path,
+        default=None,
+        help="Local ignored directory for model checkpoints.",
+    )
     return parser.parse_args()
 
 
@@ -388,6 +394,10 @@ def run(args: argparse.Namespace) -> None:
     input_dir = args.input_dir or PROJECT_ROOT / "data" / "processed" / f"{args.corpus}_multi_segment_v1"
     output_dir = args.output_dir or PROJECT_ROOT / "results" / "final" / args.baseline_name / args.corpus
     output_dir.mkdir(parents=True, exist_ok=True)
+    checkpoint_dir = args.checkpoint_dir or (
+        PROJECT_ROOT / "checkpoints" / args.baseline_name / args.corpus
+    )
+    checkpoint_dir.mkdir(parents=True, exist_ok=True)
     device = choose_device(args.device)
     seed_everything(args.seed)
     class_names: list[str] | None = None
@@ -471,6 +481,27 @@ def run(args: argparse.Namespace) -> None:
             selected_config,
             args.seed + duration,
             device,
+        )
+        checkpoint_path = checkpoint_dir / f"duration_{duration}s.pt"
+        torch.save(
+            {
+                "model_state_dict": {
+                    name: value.detach().cpu()
+                    for name, value in final_model.state_dict().items()
+                },
+                "architecture": "2d",
+                "class_names": class_names,
+                "duration_sec": duration,
+                "frames_per_second": FPS,
+                "normalization_mean": mean,
+                "normalization_std": std,
+                "selected_config": {
+                    key: value for key, value in selected_config.items()
+                    if key != "state_dict"
+                },
+                "seed": args.seed,
+            },
+            checkpoint_path,
         )
         test_loader = make_loader(dataset, test_indices, dataset.recording_ids, MULTI_SEGMENT_BATCH_SIZE, args.seed, False)
         start = time.perf_counter()
@@ -566,6 +597,7 @@ def run(args: argparse.Namespace) -> None:
                 "train_macro_f1": train_recording["macro_f1"],
                 "validation_macro_f1": validation_recording["macro_f1"],
                 "device": str(device),
+                "checkpoint_path": str(checkpoint_path),
             }
         )
         LOGGER.info(
@@ -592,6 +624,7 @@ def run(args: argparse.Namespace) -> None:
         "architecture": "2d",
         "input_dir": str(input_dir),
         "output_dir": str(output_dir),
+        "checkpoint_dir": str(checkpoint_dir),
         "feature_group": "full-recording non-overlapping 120-bin tonic-relative chroma at 5 fps",
         "window_policy": "non-overlapping windows from the beginning; trailing remainder omitted",
         "recording_split_policy": "all segments inherit the complete recording split",
@@ -599,6 +632,7 @@ def run(args: argparse.Namespace) -> None:
         "segments_per_recording_per_epoch": SEGMENTS_PER_RECORDING_PER_EPOCH,
         "batch_size": MULTI_SEGMENT_BATCH_SIZE,
         "evaluation_primary": "recording-level mean probability across segments",
+        "checkpoint_policy": "one local .pt checkpoint per completed duration; checkpoints are ignored by Git",
         "dropout": args.dropout,
         "patience": args.patience,
         "durations_sec": list(durations),

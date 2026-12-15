@@ -14,8 +14,8 @@ Run from the repository root, for example::
         --input-dir data/processed/Hindustani_context_v2 \
         --output-dir results/final/baseline_2/Hindustani
 
-Only compact aggregate results are written; model checkpoints are kept in
-memory and are not saved.
+Compact aggregate results are written, and local model checkpoints are saved
+under the ignored ``checkpoints/`` directory for later inference.
 """
 
 from __future__ import annotations
@@ -99,6 +99,12 @@ def parse_args() -> argparse.Namespace:
         "--append-results",
         action="store_true",
         help="Append completed durations to existing result tables in output-dir.",
+    )
+    parser.add_argument(
+        "--checkpoint-dir",
+        type=Path,
+        default=None,
+        help="Local ignored directory for model checkpoints.",
     )
     return parser.parse_args()
 
@@ -580,6 +586,10 @@ def run(args: argparse.Namespace) -> None:
     device = choose_device(args.device)
     seed_everything(args.seed)
     output_dir.mkdir(parents=True, exist_ok=True)
+    checkpoint_dir = args.checkpoint_dir or (
+        PROJECT_ROOT / "checkpoints" / args.baseline_name / args.corpus
+    )
+    checkpoint_dir.mkdir(parents=True, exist_ok=True)
 
     summary_rows: list[dict[str, Any]] = []
     tuning_rows: list[dict[str, Any]] = []
@@ -604,7 +614,9 @@ def run(args: argparse.Namespace) -> None:
             table["split"].eq("validation").to_numpy()
         )
         test_indices = np.flatnonzero(table["split"].eq("test").to_numpy())
-        X, _, _ = normalize_sequences(raw_X, train_indices)
+        X, normalization_mean, normalization_std = normalize_sequences(
+            raw_X, train_indices
+        )
         del raw_X
         X_train, y_train = X[train_indices], y[train_indices]
         X_validation, y_validation = X[validation_indices], y[validation_indices]
@@ -689,6 +701,27 @@ def run(args: argparse.Namespace) -> None:
             args.architecture,
             args.dropout,
         )
+        checkpoint_path = checkpoint_dir / f"duration_{duration}s.pt"
+        checkpoint_config = {
+            key: value for key, value in selected_config.items() if key != "state_dict"
+        }
+        torch.save(
+            {
+                "model_state_dict": {
+                    name: value.detach().cpu()
+                    for name, value in final_model.state_dict().items()
+                },
+                "architecture": args.architecture,
+                "class_names": class_names,
+                "duration_sec": duration,
+                "frames_per_second": args.frames_per_second,
+                "normalization_mean": normalization_mean,
+                "normalization_std": normalization_std,
+                "selected_config": checkpoint_config,
+                "seed": args.seed,
+            },
+            checkpoint_path,
+        )
         test_loader = make_loader(X_test, y_test, BATCH_SIZE, False, args.seed)
         start = time.perf_counter()
         test_metrics, test_predictions, test_true = evaluate_model(
@@ -739,6 +772,7 @@ def run(args: argparse.Namespace) -> None:
                 "validation_top1_accuracy": selected_metrics["top1_accuracy"],
                 "validation_top3_accuracy": selected_metrics["top3_accuracy"],
                 "device": str(device),
+                "checkpoint_path": str(checkpoint_path),
             }
         )
         for split_name, metrics in (
@@ -848,6 +882,7 @@ def run(args: argparse.Namespace) -> None:
         "architecture": args.architecture,
         "input_dir": str(input_dir),
         "output_dir": str(output_dir),
+        "checkpoint_dir": str(checkpoint_dir),
         "feature_group": f"frame-level raw-audio tonic-relative chroma120 at {args.frames_per_second} fps",
         "model": model_description,
         "dropout": args.dropout,
@@ -869,6 +904,7 @@ def run(args: argparse.Namespace) -> None:
         "validation_selection": "validation Macro-F1, then validation Top-1, then validation Top-3",
         "final_fit": "selected configuration refit on train plus validation for the selected validation epoch count",
         "test_used_for_selection": False,
+        "checkpoint_policy": "one local .pt checkpoint per completed duration; checkpoints are ignored by Git",
         "runtime_definition": "test_inference_time_sec and test_inference_ms_per_excerpt measure CNN prediction on already-loaded test sequences; preprocessing and training are excluded",
         "candidate_configs": [dict(config) for config in CANDIDATE_CONFIGS],
         "outputs": [

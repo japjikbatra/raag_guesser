@@ -1,0 +1,50 @@
+{
+  "corpus": "Carnatic",
+  "baseline_name": "baseline_2_5",
+  "architecture": "2d",
+  "input_dir": "data/processed/Carnatic_multi_segment_v1",
+  "output_dir": "results/final/baseline_2_5/Carnatic",
+  "feature_group": "full-recording non-overlapping 120-bin tonic-relative chroma at 5 fps",
+  "window_policy": "non-overlapping windows from the beginning; trailing remainder omitted",
+  "recording_split_policy": "all segments inherit the complete recording split",
+  "training_sampling": "inverse segment-count weighted sampling per recording",
+  "segments_per_recording_per_epoch": 4,
+  "batch_size": 32,
+  "evaluation_primary": "recording-level mean probability across segments",
+  "dropout": 0.25,
+  "patience": 5,
+  "durations_sec": [
+    15,
+    30,
+    60,
+    120
+  ],
+  "seed": 271,
+  "device": "cpu",
+  "hardware": {
+    "platform": "macOS-15.5-arm64-arm-64bit",
+    "machine": "arm64",
+    "processor": "arm",
+    "python": "3.12.7",
+    "torch": "2.15.0"
+  },
+  "candidate_configs": [
+    {
+      "learning_rate": 0.001,
+      "weight_decay": 0.0001
+    },
+    {
+      "learning_rate": 0.001,
+      "weight_decay": 0.001
+    }
+  ],
+  "outputs": [
+    "baseline_summary.csv",
+    "metrics_by_split.csv",
+    "segment_metrics_by_split.csv",
+    "validation_tuning.csv",
+    "per_raga_recall.csv",
+    "confusion_matrices.csv",
+    "confusion_matrix_cnn.png"
+  ]
+}

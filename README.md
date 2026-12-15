@@ -340,6 +340,50 @@ The compact result organization is:
 - `results/preliminary/`: older exploratory baseline outputs, retained for
   context but not part of Baseline 1.
 
+## Baseline 1.1: four-window pitch12 control
+
+Baseline 1.1 tests whether Baseline 1 improves when each recording contributes
+up to four fixed, non-overlapping windows instead of one anchor window. The
+feature remains the same 12-bin tonic-relative pitch histogram, and the same
+logistic regression, MLP, and kNN models are used. Hyperparameters are selected
+on recording-level validation Macro-F1. Window probabilities are averaged per
+recording for the primary metrics; window-level metrics are saved separately.
+
+Prepare the four-window pitch12 tables:
+
+```bash
+./.venv/bin/python -m src.prepare_baseline_1_1 \
+  --corpus Hindustani \
+  --seed 271
+
+./.venv/bin/python -m src.prepare_baseline_1_1 \
+  --corpus Carnatic \
+  --seed 271
+```
+
+Run the models:
+
+```bash
+./.venv/bin/python -m src.train_baseline_1_1 \
+  --corpus Hindustani \
+  --input-dir data/processed/Hindustani_baseline_1_1 \
+  --output-dir results/final/baseline_1_1/Hindustani \
+  --baseline-name baseline_1_1 \
+  --seed 271
+
+./.venv/bin/python -m src.train_baseline_1_1 \
+  --corpus Carnatic \
+  --input-dir data/processed/Carnatic_baseline_1_1 \
+  --output-dir results/final/baseline_1_1/Carnatic \
+  --baseline-name baseline_1_1 \
+  --seed 271
+```
+
+The result directories contain readable split metrics, tuning results,
+per-rāga recall, confusion matrices, and runtime measurements. Baseline 1.1
+does not increase the number of independent recordings; it increases the
+number of within-recording training examples while preserving the split.
+
 ## Baseline 2: temporal CNN
 
 Baseline 2 uses frame-level, tonic-relative 120-bin chromagrams from raw audio.
@@ -395,9 +439,10 @@ Run the same CNN independently for Carnatic:
 ```
 
 The compact outputs are stored under
-`results/final/baseline_2/{Hindustani,Carnatic}/`. The CNN checkpoints are not
-saved. The result directories contain the summary metrics, validation tuning
-table, split metrics, per-rāga recall, confusion matrix counts and figure, and
+`results/final/baseline_2/{Hindustani,Carnatic}/`. Local CNN checkpoints are
+saved under `checkpoints/` for reuse and are ignored by Git. The result
+directories contain the summary metrics, validation tuning table, split
+metrics, per-rāga recall, confusion matrix counts and figure, and
 `run_config.json`.
 `--device auto` uses MPS when available and otherwise CPU; the selected device
 and hardware are recorded in `run_config.json`. The summary reports test
@@ -681,5 +726,16 @@ The summary reports test inference runtime on the selected hardware.
 | 120 s | 0.617 | 0.650 | 0.833 |
 
 The complete train/validation/test metrics and inference timings are in
-`results/final/baseline_2_5/Hindustani/`. The Carnatic Baseline 2.5 run is
-being completed with the same protocol.
+`results/final/baseline_2_5/Hindustani/`.
+
+### Carnatic Baseline 2.5 results
+
+| Context | Test Macro-F1 | Test Top-1 | Test Top-3 |
+|---|---:|---:|---:|
+| 15 s | 0.079 | 0.150 | 0.288 |
+| 30 s | 0.426 | 0.463 | 0.650 |
+| 60 s | 0.311 | 0.363 | 0.588 |
+| 120 s | 0.362 | 0.425 | 0.650 |
+
+The complete train/validation/test metrics and inference timings are in
+`results/final/baseline_2_5/Carnatic/`.
