@@ -54,7 +54,8 @@ DURATIONS = (15, 30, 60, 120)
 CHROMA_BINS = 120
 TARGET_FRAMES_PER_SECOND = 10
 MAX_EPOCHS = 25
-PATIENCE = 5
+DEFAULT_PATIENCE = 5
+DEFAULT_DROPOUT = 0.25
 BATCH_SIZE = 16
 CANDIDATE_CONFIGS = (
     {"learning_rate": 1e-3, "weight_decay": 1e-4},
@@ -89,6 +90,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=271)
     parser.add_argument("--device", choices=("auto", "cpu", "mps"), default="auto")
     parser.add_argument("--frames-per-second", type=int, default=10)
+    parser.add_argument("--dropout", type=float, default=DEFAULT_DROPOUT)
+    parser.add_argument("--patience", type=int, default=DEFAULT_PATIENCE)
     parser.add_argument("--baseline-name", default="baseline_2")
     parser.add_argument("--architecture", choices=("1d", "2d"), default="1d")
     parser.add_argument(
@@ -225,7 +228,7 @@ def normalize_sequences(
 
 
 class SmallChromaCNN(nn.Module):
-    def __init__(self, class_count: int) -> None:
+    def __init__(self, class_count: int, dropout: float) -> None:
         super().__init__()
         self.features = nn.Sequential(
             nn.Conv1d(CHROMA_BINS, 32, kernel_size=7, padding=3),
@@ -238,7 +241,7 @@ class SmallChromaCNN(nn.Module):
             nn.MaxPool1d(kernel_size=4),
         )
         self.pool = nn.AdaptiveAvgPool1d(1)
-        self.dropout = nn.Dropout(0.25)
+        self.dropout = nn.Dropout(dropout)
         self.classifier = nn.Linear(64, class_count)
 
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
@@ -267,7 +270,7 @@ class CircularPitchConv2d(nn.Module):
 class SmallChromaCNN2D(nn.Module):
     """Small time-by-pitch CNN that preserves pitch locality."""
 
-    def __init__(self, class_count: int) -> None:
+    def __init__(self, class_count: int, dropout: float) -> None:
         super().__init__()
         self.features = nn.Sequential(
             CircularPitchConv2d(1, 16),
@@ -280,7 +283,7 @@ class SmallChromaCNN2D(nn.Module):
             nn.MaxPool2d(kernel_size=(2, 1)),
         )
         self.pool = nn.AdaptiveAvgPool2d((1, 12))
-        self.dropout = nn.Dropout(0.25)
+        self.dropout = nn.Dropout(dropout)
         self.classifier = nn.Linear(32 * 12, class_count)
 
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
@@ -393,10 +396,11 @@ def make_model(
     class_count: int,
     device: torch.device,
     architecture: str,
+    dropout: float,
 ) -> nn.Module:
     if architecture == "1d":
-        return SmallChromaCNN(class_count).to(device)
-    return SmallChromaCNN2D(class_count).to(device)
+        return SmallChromaCNN(class_count, dropout).to(device)
+    return SmallChromaCNN2D(class_count, dropout).to(device)
 
 
 def train_with_validation(
@@ -409,9 +413,11 @@ def train_with_validation(
     seed: int,
     device: torch.device,
     architecture: str,
+    dropout: float,
+    patience: int,
 ) -> tuple[dict[str, Any], dict[str, float], dict[str, float], float]:
     seed_everything(seed)
-    model = make_model(class_count, device, architecture)
+    model = make_model(class_count, device, architecture, dropout)
     optimizer = torch.optim.Adam(
         model.parameters(),
         lr=float(config["learning_rate"]),
@@ -448,7 +454,7 @@ def train_with_validation(
             stale_epochs = 0
         else:
             stale_epochs += 1
-            if stale_epochs >= PATIENCE:
+            if stale_epochs >= patience:
                 break
     if best_state is None or best_metrics is None:
         raise RuntimeError("CNN training did not produce a validation state")
@@ -463,9 +469,10 @@ def train_with_validation(
     return (
         {
             **config,
+            "dropout": dropout,
             "batch_size": BATCH_SIZE,
             "max_epochs": MAX_EPOCHS,
-            "patience": PATIENCE,
+            "patience": patience,
             "best_epoch": best_epoch,
             "state_dict": best_state,
         },
@@ -483,9 +490,10 @@ def train_final(
     seed: int,
     device: torch.device,
     architecture: str,
+    dropout: float,
 ) -> nn.Module:
     seed_everything(seed)
-    model = make_model(class_count, device, architecture)
+    model = make_model(class_count, device, architecture, dropout)
     optimizer = torch.optim.Adam(
         model.parameters(),
         lr=float(config["learning_rate"]),
@@ -544,6 +552,10 @@ def run(args: argparse.Namespace) -> None:
         raise ValueError(f"Unsupported durations: {sorted(invalid)}")
     if args.frames_per_second <= 0:
         raise ValueError("--frames-per-second must be positive")
+    if not 0.0 <= args.dropout < 1.0:
+        raise ValueError("--dropout must be in [0, 1)")
+    if args.patience < 1:
+        raise ValueError("--patience must be positive")
     baseline_label = human_baseline_name(args.baseline_name)
     model_name = "cnn" if args.architecture == "1d" else "cnn2d"
     model_description = (
@@ -612,6 +624,8 @@ def run(args: argparse.Namespace) -> None:
                 args.seed + duration + candidate_index,
                 device,
                 args.architecture,
+                args.dropout,
+                args.patience,
             )
             tuning_rows.append(
                 {
@@ -672,6 +686,7 @@ def run(args: argparse.Namespace) -> None:
             args.seed + duration,
             device,
             args.architecture,
+            args.dropout,
         )
         test_loader = make_loader(X_test, y_test, BATCH_SIZE, False, args.seed)
         start = time.perf_counter()
@@ -834,6 +849,8 @@ def run(args: argparse.Namespace) -> None:
         "output_dir": str(output_dir),
         "feature_group": f"frame-level raw-audio tonic-relative chroma120 at {args.frames_per_second} fps",
         "model": model_description,
+        "dropout": args.dropout,
+        "patience": args.patience,
         "durations_sec": sorted(summary_frame["duration_sec"].astype(int).unique().tolist()),
         "append_results": args.append_results,
         "seed": args.seed,

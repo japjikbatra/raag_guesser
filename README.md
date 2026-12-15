@@ -544,3 +544,65 @@ For a staged run, execute 15/30 first and then execute 60/120 with
 
 The consolidated train/validation/test table is
 `results/final/baseline_2_2_metrics_by_split.csv`.
+
+## Baseline 2.3: dropout 0.4, patience 1
+
+This Hindustani-only regularization experiment keeps Baseline 2.2 unchanged
+except for dropout `0.4` and early-stopping patience `1`.
+
+```bash
+./.venv/bin/python -m src.train_context_cnn \
+  --corpus Hindustani \
+  --input-dir data/processed/Hindustani_context_v2 \
+  --output-dir results/final/baseline_2_3/Hindustani \
+  --baseline-name baseline_2_3 \
+  --architecture 2d \
+  --frames-per-second 5 \
+  --dropout 0.4 \
+  --patience 1 \
+  --durations 15 30 60 120 \
+  --device auto \
+  --seed 271
+```
+
+| Context | Macro-F1 | Top-1 | Top-3 |
+|---:|---:|---:|---:|
+| 15 s | 0.020 | 0.033 | 0.133 |
+| 30 s | 0.025 | 0.033 | 0.100 |
+| 60 s | 0.012 | 0.033 | 0.117 |
+| 120 s | 0.010 | 0.033 | 0.150 |
+
+Results are under `results/final/baseline_2_3/Hindustani/`.
+
+## Baseline 2.4: dropout 0.4, patience 3
+
+This repeats Baseline 2.3 with patience increased to `3`. All data, model,
+seed, and tuning settings are otherwise unchanged.
+
+```bash
+./.venv/bin/python -m src.train_context_cnn \
+  --corpus Hindustani \
+  --input-dir data/processed/Hindustani_context_v2 \
+  --output-dir results/final/baseline_2_4/Hindustani \
+  --baseline-name baseline_2_4 \
+  --architecture 2d \
+  --frames-per-second 5 \
+  --dropout 0.4 \
+  --patience 3 \
+  --durations 15 30 60 120 \
+  --device auto \
+  --seed 271
+```
+
+| Context | Macro-F1 | Top-1 | Top-3 |
+|---:|---:|---:|---:|
+| 15 s | 0.148 | 0.200 | 0.417 |
+| 30 s | 0.025 | 0.033 | 0.100 |
+| 60 s | 0.226 | 0.233 | 0.483 |
+| 120 s | 0.010 | 0.033 | 0.150 |
+
+Results are under `results/final/baseline_2_4/Hindustani/`.
+
+These are regularization checks, not replacements for the original Baseline
+2.2. The complete train/validation/test tables and selected settings are in
+each result directory.
