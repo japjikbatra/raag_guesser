@@ -1,9 +1,0 @@
-candidate_index,config_key,mean_validation_macro_f1,mean_validation_top1_accuracy,mean_validation_top3_accuracy,mean_train_macro_f1
-5,"{""metric"": ""euclidean"", ""n_neighbors"": 5, ""weights"": ""distance""}",0.16,0.15,0.31666666666666665,1.0
-0,"{""metric"": ""euclidean"", ""n_neighbors"": 1, ""weights"": ""uniform""}",0.1473015873015873,0.15,0.18333333333333332,1.0
-1,"{""metric"": ""euclidean"", ""n_neighbors"": 1, ""weights"": ""distance""}",0.1473015873015873,0.15,0.18333333333333332,1.0
-4,"{""metric"": ""euclidean"", ""n_neighbors"": 5, ""weights"": ""uniform""}",0.14312169312169312,0.15,0.26666666666666666,0.39107110181413596
-3,"{""metric"": ""euclidean"", ""n_neighbors"": 3, ""weights"": ""distance""}",0.13396825396825396,0.13333333333333333,0.31666666666666665,1.0
-7,"{""metric"": ""euclidean"", ""n_neighbors"": 7, ""weights"": ""distance""}",0.11555555555555556,0.11666666666666665,0.2833333333333333,1.0
-6,"{""metric"": ""euclidean"", ""n_neighbors"": 7, ""weights"": ""uniform""}",0.09148148148148148,0.11666666666666665,0.26666666666666666,0.3476509764745059
-2,"{""metric"": ""euclidean"", ""n_neighbors"": 3, ""weights"": ""uniform""}",0.08333333333333333,0.10000000000000002,0.31666666666666665,0.3778230887905811

@@ -1,7 +1,0 @@
-candidate_index,config_key,mean_validation_macro_f1,mean_validation_top1_accuracy,mean_validation_top3_accuracy,mean_train_macro_f1
-5,"{""alpha"": 0.01, ""batch_size"": 32, ""hidden_layer_sizes"": [32, 16], ""max_iter"": 1000}",0.34449735449735447,0.35555555555555557,0.6388888888888888,1.0
-3,"{""alpha"": 0.01, ""batch_size"": 32, ""hidden_layer_sizes"": [32], ""max_iter"": 1000}",0.34264550264550264,0.38333333333333336,0.6444444444444444,1.0
-2,"{""alpha"": 0.0001, ""batch_size"": 32, ""hidden_layer_sizes"": [32], ""max_iter"": 1000}",0.3392592592592592,0.37222222222222223,0.6388888888888888,1.0
-4,"{""alpha"": 0.0001, ""batch_size"": 32, ""hidden_layer_sizes"": [32, 16], ""max_iter"": 1000}",0.33322751322751326,0.3444444444444444,0.6166666666666667,1.0
-0,"{""alpha"": 0.0001, ""batch_size"": 32, ""hidden_layer_sizes"": [16], ""max_iter"": 1000}",0.2510582010582011,0.2722222222222222,0.5555555555555557,1.0
-1,"{""alpha"": 0.01, ""batch_size"": 32, ""hidden_layer_sizes"": [16], ""max_iter"": 1000}",0.25026455026455025,0.27777777777777773,0.5611111111111112,1.0

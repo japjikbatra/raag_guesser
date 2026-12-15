@@ -25,3 +25,12 @@ checkpoints/
 
 # Secrets
 .env
+
+# Generated experiment logs and exploratory result grids
+results/*.log
+results/raw_feature_groups/
+results/archive/
+
+# Local-only exploratory feature-ablation utilities
+/src/tune_raw_feature_groups.py
+/src/plot_raw_feature_group_confusion.py

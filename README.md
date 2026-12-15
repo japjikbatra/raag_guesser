@@ -86,3 +86,15 @@ The notebooks are separated by data stage:
 - `notebooks/03_raw_feature_eda.ipynb`: the 408-column inspection table,
   feature catalog, missing/outlier checks, distributions, train-only scaling,
   and example mel/chroma plots.
+
+## Compact reported results
+
+The compact report currently contains the validation-tuned logistic-regression
+baseline for 5-, 10-, 20-, 30-, and 60-second excerpts:
+
+- `results/final/baseline_summary.csv`: Macro-F1, Top-1, and Top-3 results;
+- `results/final/selected_configs.csv`: selected settings and split sizes;
+- `results/final/per_raga_recall.csv`: per-raga recall;
+- `results/final/confusion_matrices.csv` and the five PNG figures.
+
+The larger intermediate result files are kept only in a local ignored archive.
