@@ -20,6 +20,7 @@ papers/*.pdf
 
 # Model checkpoints
 checkpoints/
+*.joblib
 *.pt
 *.pth
 

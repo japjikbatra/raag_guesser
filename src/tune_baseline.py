@@ -19,6 +19,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from .checkpoints import save_sklearn_checkpoint
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, f1_score
@@ -41,6 +42,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seeds", type=int, nargs="+", default=[271, 272, 273])
     parser.add_argument("--input-dir", type=Path, default=None)
     parser.add_argument("--output-dir", type=Path, default=None)
+    parser.add_argument("--checkpoint-dir", type=Path, default=None)
     return parser.parse_args()
 
 
@@ -112,6 +114,7 @@ def tune_duration(
     seeds: list[int],
     input_dir: Path,
     output_dir: Path,
+    checkpoint_dir: Path,
 ) -> None:
     manifest = pd.read_csv(input_dir / "manifest.csv")
     data = np.load(input_dir / "features.npz", allow_pickle=False)
@@ -194,6 +197,22 @@ def tune_duration(
     final_model = make_model(model_name, selected_config, final_seed)
     refit_mask = train_mask | validation_mask
     final_model.fit(X[refit_mask], y[refit_mask])
+    checkpoint_path = checkpoint_dir / f"{model_name}_duration_{duration}s.joblib"
+    save_sklearn_checkpoint(
+        checkpoint_path,
+        final_model,
+        {
+            "corpus": corpus,
+            "baseline_name": "tuned_baseline",
+            "duration_sec": duration,
+            "model": model_name,
+            "class_names": label_encoder.classes_.tolist(),
+            "selected_config": selected_config,
+            "seeds_used_for_selection": seeds,
+            "final_seed": final_seed,
+            "fit_data": "train_plus_validation",
+        },
+    )
 
     class_ids = label_encoder.classes_.tolist()
     test_probabilities = final_model.predict_proba(X[test_mask])
@@ -235,6 +254,7 @@ def tune_duration(
         "n_test_predictions": int(test_mask.sum()),
         "test_metrics_used_for_selection": False,
         "normalization": "StandardScaler fitted on train for selection and train+validation for final refit",
+        "checkpoint_path": str(checkpoint_path),
     }
     (output_dir / f"run_{model_name}_{duration}s.json").write_text(
         json.dumps(metadata, indent=2) + "\n", encoding="utf-8"
@@ -253,6 +273,8 @@ def main() -> None:
     args = parse_args()
     input_dir = args.input_dir or PROJECT_ROOT / "data" / "processed" / args.corpus
     output_dir = args.output_dir or PROJECT_ROOT / "results" / "tuned_baseline" / args.corpus
+    checkpoint_dir = args.checkpoint_dir or PROJECT_ROOT / "checkpoints" / "tuned_baseline" / args.corpus
+    checkpoint_dir.mkdir(parents=True, exist_ok=True)
     models = ("logistic", "mlp", "knn") if args.model == "all" else (args.model,)
     for model_name in models:
         for duration in args.durations:
@@ -263,6 +285,7 @@ def main() -> None:
                 args.seeds,
                 input_dir,
                 output_dir,
+                checkpoint_dir,
             )
 
 

@@ -384,6 +384,10 @@ The result directories contain readable split metrics, tuning results,
 per-rāga recall, confusion matrices, and runtime measurements. Baseline 1.1
 does not increase the number of independent recordings; it increases the
 number of within-recording training examples while preserving the split.
+The final fitted scikit-learn models are also saved locally as ignored
+checkpoints under `checkpoints/baseline_1_1/{Hindustani,Carnatic}/`.
+The other training scripts use the same ignored `checkpoints/` directory with
+one checkpoint per model and duration.
 
 ### Baseline 1.1 results
 
@@ -758,3 +762,64 @@ The complete train/validation/test metrics and inference timings are in
 
 The complete train/validation/test metrics and inference timings are in
 `results/final/baseline_2_5/Carnatic/`.
+
+## N-gram baseline
+
+This experiment represents each excerpt as contiguous tonic-relative pitch-event
+3-grams. The vocabulary and TF-IDF statistics are learned from training
+windows only. A logistic-regression model selects `C` on validation recordings,
+then refits on train plus validation. Window probabilities are averaged at the
+recording level.
+
+Prepare and run it for both corpora:
+
+```bash
+./.venv/bin/python -m src.prepare_ngram_features \
+  --corpus Hindustani \
+  --seed 271 \
+  --max-windows 4 \
+  --output-dir data/processed/Hindustani_ngram_v1
+
+./.venv/bin/python -m src.prepare_ngram_features \
+  --corpus Carnatic \
+  --seed 271 \
+  --max-windows 4 \
+  --output-dir data/processed/Carnatic_ngram_v1
+
+./.venv/bin/python -m src.train_ngram_baseline \
+  --corpus Hindustani \
+  --input-dir data/processed/Hindustani_ngram_v1 \
+  --output-dir results/final/ngram_v1/Hindustani \
+  --baseline-name ngram_v1 \
+  --durations 15 30 60 120 \
+  --ngram-size 3 \
+  --seed 271
+
+./.venv/bin/python -m src.train_ngram_baseline \
+  --corpus Carnatic \
+  --input-dir data/processed/Carnatic_ngram_v1 \
+  --output-dir results/final/ngram_v1/Carnatic \
+  --baseline-name ngram_v1 \
+  --durations 15 30 60 120 \
+  --ngram-size 3 \
+  --seed 271
+```
+
+The fitted n-gram models are saved locally under
+`checkpoints/ngram_v1/{Hindustani,Carnatic}/` and are ignored by Git.
+
+### N-gram results
+
+| Corpus | Context | Macro-F1 | Top-1 | Top-3 |
+|---|---:|---:|---:|---:|
+| Hindustani | 15 s | 0.296 | 0.333 | 0.567 |
+| Hindustani | 30 s | 0.461 | 0.517 | 0.800 |
+| Hindustani | 60 s | 0.585 | 0.617 | 0.883 |
+| Hindustani | 120 s | 0.585 | 0.617 | 0.850 |
+| Carnatic | 15 s | 0.458 | 0.500 | 0.763 |
+| Carnatic | 30 s | 0.582 | 0.613 | 0.800 |
+| Carnatic | 60 s | 0.656 | 0.700 | 0.850 |
+| Carnatic | 120 s | 0.443 | 0.500 | 0.725 |
+
+The combined train/validation/test table is
+`results/final/ngram_v1_metrics_by_split.csv`.

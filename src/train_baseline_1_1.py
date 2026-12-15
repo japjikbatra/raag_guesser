@@ -12,6 +12,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import joblib
 from sklearn.metrics import confusion_matrix, recall_score
 
 from .train_context_baseline import (
@@ -38,6 +39,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--durations", type=int, nargs="+", default=list(DURATIONS))
     parser.add_argument("--models", nargs="+", choices=MODELS, default=list(MODELS))
     parser.add_argument("--seed", type=int, default=271)
+    parser.add_argument(
+        "--checkpoint-dir",
+        type=Path,
+        default=None,
+        help="Local ignored directory for reusable scikit-learn checkpoints.",
+    )
     return parser.parse_args()
 
 
@@ -82,6 +89,8 @@ def run(args: argparse.Namespace) -> None:
     input_dir = args.input_dir or PROJECT_ROOT / "data" / "processed" / f"{args.corpus}_baseline_1_1"
     output_dir = args.output_dir or PROJECT_ROOT / "results" / "final" / args.baseline_name / args.corpus
     output_dir.mkdir(parents=True, exist_ok=True)
+    checkpoint_dir = args.checkpoint_dir or PROJECT_ROOT / "checkpoints" / args.baseline_name / args.corpus
+    checkpoint_dir.mkdir(parents=True, exist_ok=True)
     table = pd.read_csv(input_dir / "feature_table.csv")
     pitch_columns = [f"pitch12_{index:03d}" for index in range(12)]
     table = table[table["status"].eq("ok")].copy()
@@ -147,6 +156,22 @@ def run(args: argparse.Namespace) -> None:
             fit_start = time.perf_counter()
             final_model.fit(X_selected[combined_mask], y_selected[combined_mask])
             fit_time = time.perf_counter() - fit_start
+            checkpoint_path = checkpoint_dir / f"{model_name}_duration_{duration}s.joblib"
+            joblib.dump(
+                {
+                    "estimator": final_model,
+                    "corpus": args.corpus,
+                    "baseline_name": args.baseline_name,
+                    "model": model_name,
+                    "duration_sec": duration,
+                    "feature_columns": pitch_columns,
+                    "class_names": class_names,
+                    "selected_config": selected_config,
+                    "seed": args.seed + duration,
+                    "fit_data": "train_plus_validation",
+                },
+                checkpoint_path,
+            )
             split_outputs: dict[str, tuple[dict[str, float], dict[str, float], np.ndarray, np.ndarray, np.ndarray]] = {}
             inference_time = 0.0
             for split_name, mask in (("train", train_mask), ("validation", validation_mask), ("test", test_mask)):
@@ -185,6 +210,7 @@ def run(args: argparse.Namespace) -> None:
                 "fit_time_sec": fit_time,
                 "test_inference_time_sec": inference_time,
                 "test_inference_ms_per_window": inference_time / max(1, int(test_mask.sum())) * 1000.0,
+                "checkpoint_path": str(checkpoint_path),
                 "train_macro_f1": split_outputs["train"][0]["macro_f1"],
                 "validation_macro_f1": split_outputs["validation"][0]["macro_f1"],
                 "test_macro_f1": test_recording["macro_f1"],
@@ -221,6 +247,8 @@ def run(args: argparse.Namespace) -> None:
         "final_fit": "selected configuration refit on train plus validation",
         "test_used_for_selection": False,
         "hardware": {"platform": platform.platform(), "machine": platform.machine(), "python": platform.python_version()},
+        "checkpoint_dir": str(checkpoint_dir),
+        "checkpoint_policy": "one local .joblib checkpoint per model and duration; checkpoints are ignored by Git",
     }
     (output_dir / "run_config.json").write_text(json.dumps(run_config, indent=2) + "\n", encoding="utf-8")
     (output_dir / "README.md").write_text(

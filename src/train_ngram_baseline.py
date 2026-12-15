@@ -20,6 +20,7 @@ import matplotlib
 import numpy as np
 import pandas as pd
 import torch
+from .checkpoints import save_sklearn_checkpoint
 from sklearn.feature_extraction.text import CountVectorizer, TfidfTransformer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import confusion_matrix, f1_score, precision_score, recall_score, accuracy_score
@@ -46,6 +47,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--durations", type=int, nargs="+", default=list(DURATIONS))
     parser.add_argument("--ngram-size", type=int, default=3)
     parser.add_argument("--seed", type=int, default=271)
+    parser.add_argument("--checkpoint-dir", type=Path, default=None)
     return parser.parse_args()
 
 
@@ -128,6 +130,8 @@ def run(args: argparse.Namespace) -> None:
     input_dir = args.input_dir or PROJECT_ROOT / "data" / "processed" / f"{args.corpus}_ngram_v1"
     output_dir = args.output_dir or PROJECT_ROOT / "results" / "final" / args.baseline_name / args.corpus
     output_dir.mkdir(parents=True, exist_ok=True)
+    checkpoint_dir = args.checkpoint_dir or PROJECT_ROOT / "checkpoints" / args.baseline_name / args.corpus
+    checkpoint_dir.mkdir(parents=True, exist_ok=True)
     table = pd.read_csv(input_dir / "feature_table.csv")
     table = table[table["status"].eq("ok")].copy()
     label_encoder = LabelEncoder().fit(table["raga_name"].astype(str))
@@ -173,10 +177,8 @@ def run(args: argparse.Namespace) -> None:
             model = LogisticRegression(
                 C=c_value,
                 solver="saga",
-                multi_class="multinomial",
                 max_iter=2000,
                 random_state=args.seed + duration + candidate_index,
-                n_jobs=-1,
             )
             start = time.perf_counter()
             model.fit(train_features, train_labels)
@@ -217,10 +219,27 @@ def run(args: argparse.Namespace) -> None:
         combined_transformer = TfidfTransformer(sublinear_tf=True)
         combined_features = combined_transformer.fit_transform(combined_counts)
         final_model = LogisticRegression(
-            C=selected_c, solver="saga", multi_class="multinomial", max_iter=2000,
-            random_state=args.seed + duration, n_jobs=-1,
+            C=selected_c, solver="saga", max_iter=2000,
+            random_state=args.seed + duration,
         )
         final_model.fit(combined_features, selected.loc[combined_mask, "label"].to_numpy())
+        checkpoint_path = checkpoint_dir / f"logistic_ngram_duration_{duration}s.joblib"
+        save_sklearn_checkpoint(
+            checkpoint_path,
+            final_model,
+            {
+                "vectorizer": combined_vectorizer,
+                "transformer": combined_transformer,
+                "corpus": args.corpus,
+                "baseline_name": args.baseline_name,
+                "duration_sec": duration,
+                "ngram_size": args.ngram_size,
+                "class_names": class_names,
+                "selected_C": selected_c,
+                "seed": args.seed + duration,
+                "fit_data": "train_plus_validation",
+            },
+        )
 
         split_outputs: dict[str, tuple[dict[str, float], dict[str, float], np.ndarray, np.ndarray, np.ndarray]] = {}
         inference_time = 0.0
@@ -264,6 +283,7 @@ def run(args: argparse.Namespace) -> None:
             "selected_fit_time_sec": selected_fit_time,
             "test_inference_time_sec": inference_time,
             "test_inference_ms_per_window": inference_time / max(int(test_mask.sum()), 1) * 1000.0,
+            "checkpoint_path": str(checkpoint_path),
             "test_macro_f1": test_recording["macro_f1"],
             "test_top1_accuracy": test_recording["top1_accuracy"],
             "test_top3_accuracy": test_recording["top3_accuracy"],
@@ -296,6 +316,8 @@ def run(args: argparse.Namespace) -> None:
         "recording_split_policy": "windows inherit complete-recording split",
         "evaluation_primary": "mean window probabilities per recording",
         "hardware": {"platform": platform.platform(), "machine": platform.machine(), "python": platform.python_version(), "torch": torch.__version__},
+        "checkpoint_dir": str(checkpoint_dir),
+        "checkpoint_policy": "one local .joblib checkpoint per duration; checkpoints are ignored by Git",
     }
     (output_dir / "run_config.json").write_text(json.dumps(run_config, indent=2) + "\n", encoding="utf-8")
     (output_dir / "README.md").write_text(

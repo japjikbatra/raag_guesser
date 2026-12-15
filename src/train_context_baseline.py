@@ -27,6 +27,7 @@ from typing import Any
 import matplotlib
 import numpy as np
 import pandas as pd
+from .checkpoints import save_sklearn_checkpoint
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
@@ -76,6 +77,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--durations", type=int, nargs="+", default=list(DURATIONS))
     parser.add_argument("--models", nargs="+", choices=MODELS, default=list(MODELS))
     parser.add_argument("--seed", type=int, default=271)
+    parser.add_argument("--checkpoint-dir", type=Path, default=None)
     return parser.parse_args()
 
 
@@ -258,6 +260,7 @@ def fit_and_evaluate(
     seed: int,
     class_names: list[str],
     class_to_index: dict[str, int],
+    checkpoint_path: Path | None = None,
 ) -> tuple[
     dict[str, Any],
     list[dict[str, Any]],
@@ -289,6 +292,22 @@ def fit_and_evaluate(
     start = time.perf_counter()
     model.fit(X[train_mask | validation_mask], y[train_mask | validation_mask])
     fit_time = time.perf_counter() - start
+    if checkpoint_path is not None:
+        save_sklearn_checkpoint(
+            checkpoint_path,
+            model,
+            {
+                "corpus": str(table["corpus"].dropna().iloc[0]),
+                "baseline_name": "baseline_1",
+                "duration_sec": duration,
+                "model": model_name,
+                "feature_columns": [f"pitch12_{index:03d}" for index in range(12)],
+                "class_names": class_names,
+                "selected_config": config,
+                "seed": seed,
+                "fit_data": "train_plus_validation",
+            },
+        )
     start = time.perf_counter()
     test_probabilities = model.predict_proba(X[test_mask])
     inference_time = time.perf_counter() - start
@@ -336,6 +355,8 @@ def fit_and_evaluate(
         "test_top1_accuracy": test_metrics["top1_accuracy"],
         "test_top3_accuracy": test_metrics["top3_accuracy"],
     }
+    if checkpoint_path is not None:
+        summary["checkpoint_path"] = str(checkpoint_path)
     split_metrics = {
         "train": train_metrics,
         "validation": validation_metrics,
@@ -410,6 +431,8 @@ def run(args: argparse.Namespace) -> None:
     class_to_index = {name: index for index, name in enumerate(class_names)}
     output_dir = args.output_dir
     output_dir.mkdir(parents=True, exist_ok=True)
+    checkpoint_dir = args.checkpoint_dir or PROJECT_ROOT / "checkpoints" / "baseline_1" / corpus
+    checkpoint_dir.mkdir(parents=True, exist_ok=True)
 
     summary_rows: list[dict[str, Any]] = []
     tuning_rows: list[dict[str, Any]] = []
@@ -442,6 +465,7 @@ def run(args: argparse.Namespace) -> None:
                 args.seed,
                 class_names,
                 class_to_index,
+                checkpoint_dir / f"{model_name}_duration_{duration}s.joblib",
             )
             summary["validation_macro_f1"] = selected_tuning["validation_macro_f1"]
             summary["validation_top1_accuracy"] = selected_tuning[
@@ -541,6 +565,8 @@ def run(args: argparse.Namespace) -> None:
             "python": platform.python_version(),
         },
         "feature_eligibility": "Rows with nonfinite pitch12 values are excluded from the duration-specific model split; common_eligible remains the audio-duration check",
+        "checkpoint_dir": str(checkpoint_dir),
+        "checkpoint_policy": "one local .joblib checkpoint per model and duration; checkpoints are ignored by Git",
         "nonfinite_pitch12_rows_excluded": int(
             (
                 table["common_eligible"].astype(int).astype(bool)

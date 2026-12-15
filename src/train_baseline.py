@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from .checkpoints import save_sklearn_checkpoint
 from sklearn.linear_model import LogisticRegression
 from sklearn.neural_network import MLPClassifier
 from sklearn.neighbors import KNeighborsClassifier
@@ -29,6 +30,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=271)
     parser.add_argument("--input-dir", type=Path, default=None)
     parser.add_argument("--output-dir", type=Path, default=None)
+    parser.add_argument("--checkpoint-dir", type=Path, default=None)
     return parser.parse_args()
 
 
@@ -63,6 +65,8 @@ def train_and_predict(args: argparse.Namespace) -> None:
     input_dir = args.input_dir or PROJECT_ROOT / "data" / "processed" / args.corpus
     output_dir = args.output_dir or PROJECT_ROOT / "results" / "baseline" / args.corpus
     output_dir.mkdir(parents=True, exist_ok=True)
+    checkpoint_dir = args.checkpoint_dir or PROJECT_ROOT / "checkpoints" / "legacy_baseline" / args.corpus
+    checkpoint_dir.mkdir(parents=True, exist_ok=True)
 
     manifest = pd.read_csv(input_dir / "manifest.csv")
     data = np.load(input_dir / "features.npz", allow_pickle=False)
@@ -86,6 +90,20 @@ def train_and_predict(args: argparse.Namespace) -> None:
     start = time.perf_counter()
     model.fit(X_selected[train_mask], y_selected[train_mask])
     training_time_sec = time.perf_counter() - start
+    checkpoint_path = checkpoint_dir / f"{args.model}_duration_{args.duration}s.joblib"
+    save_sklearn_checkpoint(
+        checkpoint_path,
+        model,
+        {
+            "corpus": args.corpus,
+            "baseline_name": "legacy_baseline",
+            "duration_sec": args.duration,
+            "model": args.model,
+            "class_names": label_encoder.classes_.tolist(),
+            "seed": args.seed,
+            "fit_data": "train_only",
+        },
+    )
 
     prediction_frames: list[pd.DataFrame] = []
     class_ids = label_encoder.classes_.tolist()
@@ -131,6 +149,7 @@ def train_and_predict(args: argparse.Namespace) -> None:
         "training_time_sec": training_time_sec,
         "classes": class_ids,
         "normalization": "StandardScaler fitted on training rows only",
+        "checkpoint_path": str(checkpoint_path),
     }
     if hasattr(estimator, "n_iter_"):
         metadata["n_iter"] = np.asarray(estimator.n_iter_).tolist()
