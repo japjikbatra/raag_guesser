@@ -205,6 +205,8 @@ Generate example chromagram heatmaps from the cached features with:
 The plots are written under the corresponding context-v2 directory. The
 notebooks are for exploratory inspection and visualization; the reproducible
 extraction and training commands are the scripts under `src/`.
+To inspect baseline score tables and overfitting gaps, open
+`notebooks/04_baseline_results_eda.ipynb` after running the baseline commands.
 
 ## Baseline 1: 12-bin pitch features
 
@@ -420,3 +422,53 @@ weaker than the simple `pitch12` control, especially for Carnatic.
 
 The train/validation/test split metrics are in
 `results/final/baseline_2_metrics_by_split.csv`.
+
+## Baseline 2.1: 5-fps temporal CNN
+
+Baseline 2.1 repeats Baseline 2 with the same 120-bin chromagrams, CNN,
+recording-level splits, tuning grid, and seed. The only change is temporal
+pooling from 10 frames per second to 5 frames per second.
+
+Run the Hindustani condition:
+
+```bash
+./.venv/bin/python -m src.train_context_cnn \
+  --corpus Hindustani \
+  --input-dir data/processed/Hindustani_context_v2 \
+  --output-dir results/final/baseline_2_1/Hindustani \
+  --baseline-name baseline_2_1 \
+  --frames-per-second 5 \
+  --durations 15 30 60 120 \
+  --device auto \
+  --seed 271
+```
+
+Run the Carnatic condition:
+
+```bash
+./.venv/bin/python -m src.train_context_cnn \
+  --corpus Carnatic \
+  --input-dir data/processed/Carnatic_context_v2 \
+  --output-dir results/final/baseline_2_1/Carnatic \
+  --baseline-name baseline_2_1 \
+  --frames-per-second 5 \
+  --durations 15 30 60 120 \
+  --device auto \
+  --seed 271
+```
+
+### Baseline 2.1 results
+
+| Corpus | Context | Macro-F1 | Top-1 | Top-3 |
+|---|---:|---:|---:|---:|
+| Hindustani | 15 s | 0.148 | 0.183 | 0.317 |
+| Hindustani | 30 s | 0.131 | 0.167 | 0.283 |
+| Hindustani | 60 s | 0.182 | 0.217 | 0.333 |
+| Hindustani | 120 s | 0.201 | 0.233 | 0.367 |
+| Carnatic | 15 s | 0.020 | 0.025 | 0.113 |
+| Carnatic | 30 s | 0.028 | 0.037 | 0.075 |
+| Carnatic | 60 s | 0.012 | 0.025 | 0.075 |
+| Carnatic | 120 s | 0.032 | 0.037 | 0.100 |
+
+The consolidated train/validation/test table is
+`results/final/baseline_2_1_metrics_by_split.csv`.

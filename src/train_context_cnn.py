@@ -63,20 +63,20 @@ CANDIDATE_CONFIGS = (
 )
 
 
-def write_combined_metrics_table(output_dir: Path) -> None:
+def write_combined_metrics_table(output_dir: Path, baseline_name: str) -> None:
     """Combine the per-corpus split tables into one compact baseline table."""
     final_dir = output_dir.parent.parent
     frames = []
     for corpus_name in ("Hindustani", "Carnatic"):
-        metrics_path = final_dir / "baseline_2" / corpus_name / "metrics_by_split.csv"
+        metrics_path = final_dir / baseline_name / corpus_name / "metrics_by_split.csv"
         if metrics_path.exists():
             frame = pd.read_csv(metrics_path)
-            frame.insert(0, "baseline", "baseline_2")
+            frame.insert(0, "baseline", baseline_name)
             frames.append(frame)
     if frames:
         pd.concat(frames, ignore_index=True).sort_values(
             ["corpus", "model", "duration_sec", "split"]
-        ).to_csv(final_dir / "baseline_2_metrics_by_split.csv", index=False)
+        ).to_csv(final_dir / f"{baseline_name}_metrics_by_split.csv", index=False)
 
 
 def parse_args() -> argparse.Namespace:
@@ -87,6 +87,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--durations", type=int, nargs="+", default=list(DURATIONS))
     parser.add_argument("--seed", type=int, default=271)
     parser.add_argument("--device", choices=("auto", "cpu", "mps"), default="auto")
+    parser.add_argument("--frames-per-second", type=int, default=10)
+    parser.add_argument("--baseline-name", default="baseline_2")
     return parser.parse_args()
 
 
@@ -107,7 +109,7 @@ def seed_everything(seed: int) -> None:
 
 
 def temporal_pool(chroma: np.ndarray, target_frames: int) -> np.ndarray:
-    """Average raw frames into a fixed 10-Hz sequence for one duration."""
+    """Average raw frames into a fixed-rate sequence for one duration."""
 
     if chroma.ndim != 2 or chroma.shape[1] != CHROMA_BINS:
         raise ValueError(f"Expected [time, 120] chroma, received {chroma.shape}")
@@ -128,6 +130,7 @@ def temporal_pool(chroma: np.ndarray, target_frames: int) -> np.ndarray:
 def load_sequences(
     input_dir: Path,
     duration: int,
+    frames_per_second: int,
 ) -> tuple[pd.DataFrame, np.ndarray, np.ndarray, list[str]]:
     table = pd.read_csv(input_dir / "feature_table.csv")
     required = {"recording_id", "raga_name", "split", "common_eligible"}
@@ -145,7 +148,7 @@ def load_sequences(
     if rows.empty:
         raise ValueError(f"No eligible rows for {duration} seconds")
 
-    target_frames = duration * TARGET_FRAMES_PER_SECOND
+    target_frames = duration * frames_per_second
     sequences: list[np.ndarray] = []
     for recording_id in rows["recording_id"]:
         cache_path = input_dir / "recordings" / f"{recording_id}.npz"
@@ -415,6 +418,7 @@ def plot_confusion(
     matrices: dict[int, np.ndarray],
     class_names: list[str],
     corpus: str,
+    baseline_label: str,
 ) -> None:
     figure, axes = plt.subplots(
         1,
@@ -435,7 +439,7 @@ def plot_confusion(
         axis.set_ylabel("True")
     assert image is not None
     figure.colorbar(image, ax=axes.tolist(), label="Test examples", shrink=0.8)
-    figure.suptitle(f"{corpus} Baseline 2 CNN confusion matrices")
+    figure.suptitle(f"{corpus} {baseline_label} CNN confusion matrices")
     figure.savefig(output_dir / "confusion_matrix_cnn.png", dpi=180)
     plt.close(figure)
 
@@ -445,11 +449,19 @@ def run(args: argparse.Namespace) -> None:
     invalid = set(durations) - set(DURATIONS)
     if invalid:
         raise ValueError(f"Unsupported durations: {sorted(invalid)}")
+    if args.frames_per_second <= 0:
+        raise ValueError("--frames-per-second must be positive")
+    baseline_label = args.baseline_name.replace("_", " ").title()
+    feature_group = (
+        "chroma120_sequence"
+        if args.frames_per_second == TARGET_FRAMES_PER_SECOND
+        else f"chroma120_sequence_{args.frames_per_second}fps"
+    )
     input_dir = args.input_dir or (
         PROJECT_ROOT / "data" / "processed" / f"{args.corpus}_context_v2"
     )
     output_dir = args.output_dir or (
-        PROJECT_ROOT / "results" / "final" / "baseline_2" / args.corpus
+        PROJECT_ROOT / "results" / "final" / args.baseline_name / args.corpus
     )
     device = choose_device(args.device)
     seed_everything(args.seed)
@@ -464,7 +476,9 @@ def run(args: argparse.Namespace) -> None:
     class_names: list[str] | None = None
 
     for duration in durations:
-        table, raw_X, y, duration_classes = load_sequences(input_dir, duration)
+        table, raw_X, y, duration_classes = load_sequences(
+            input_dir, duration, args.frames_per_second
+        )
         if class_names is None:
             class_names = duration_classes
         elif class_names != duration_classes:
@@ -576,11 +590,11 @@ def run(args: argparse.Namespace) -> None:
         )
         summary_rows.append(
             {
-                "feature_group": "chroma120_sequence",
+                "feature_group": feature_group,
                 "model": "cnn",
                 "duration_sec": duration,
                 "n_features": CHROMA_BINS,
-                "input_frames": duration * TARGET_FRAMES_PER_SECOND,
+                "input_frames": duration * args.frames_per_second,
                 "n_train": len(train_indices),
                 "n_validation": len(validation_indices),
                 "n_test": len(test_indices),
@@ -616,7 +630,7 @@ def run(args: argparse.Namespace) -> None:
             split_metric_rows.append(
                 {
                     "corpus": args.corpus,
-                    "feature_group": "chroma120_sequence",
+                    "feature_group": feature_group,
                     "model": "cnn",
                     "duration_sec": duration,
                     "split": split_name,
@@ -674,14 +688,17 @@ def run(args: argparse.Namespace) -> None:
     pd.DataFrame(split_metric_rows).sort_values(
         ["model", "duration_sec", "split"]
     ).to_csv(output_dir / "metrics_by_split.csv", index=False)
-    write_combined_metrics_table(output_dir)
-    plot_confusion(output_dir, matrices, class_names, args.corpus)
+    write_combined_metrics_table(output_dir, args.baseline_name)
+    plot_confusion(
+        output_dir, matrices, class_names, args.corpus, baseline_label
+    )
 
     run_config = {
         "corpus": args.corpus,
+        "baseline_name": args.baseline_name,
         "input_dir": str(input_dir),
         "output_dir": str(output_dir),
-        "feature_group": "frame-level raw-audio tonic-relative chroma120",
+        "feature_group": f"frame-level raw-audio tonic-relative chroma120 at {args.frames_per_second} fps",
         "model": "two-layer 1D CNN with 32 and 64 channels",
         "durations_sec": list(durations),
         "seed": args.seed,
@@ -693,7 +710,7 @@ def run(args: argparse.Namespace) -> None:
             "python": platform.python_version(),
             "torch": torch.__version__,
         },
-        "temporal_pooling": "mean-pool to 10 frames per second",
+        "temporal_pooling": f"mean-pool to {args.frames_per_second} frames per second",
         "log_transform": "log1p applied before normalization",
         "normalization": "per-bin mean/std fitted on training recordings only",
         "validation_selection": "validation Macro-F1, then validation Top-1, then validation Top-3",
@@ -707,7 +724,7 @@ def run(args: argparse.Namespace) -> None:
             "per_raga_recall.csv",
             "confusion_matrices.csv",
             "metrics_by_split.csv",
-            "results/final/baseline_2_metrics_by_split.csv",
+            f"results/final/{args.baseline_name}_metrics_by_split.csv",
             "confusion_matrix_cnn.png",
         ],
     }
@@ -715,10 +732,10 @@ def run(args: argparse.Namespace) -> None:
         json.dumps(run_config, indent=2) + "\n", encoding="utf-8"
     )
     (output_dir / "README.md").write_text(
-        f"# {args.corpus} Baseline 2 CNN\n\n"
+        f"# {args.corpus} {baseline_label} CNN\n\n"
         "This result uses a small 1D CNN on frame-level raw-audio "
         "tonic-relative 120-bin chromagrams. Sequences were mean-pooled to "
-        "10 frames per second. Hyperparameters were selected on validation "
+        f"{args.frames_per_second} frames per second. Hyperparameters were selected on validation "
         "recordings; the selected model was refit on train plus validation "
         "before one final test evaluation.\n\n"
         "- `baseline_summary.csv`: one row for the CNN at each duration.\n"
