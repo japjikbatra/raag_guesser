@@ -41,6 +41,7 @@ from sklearn.metrics import (
     recall_score,
 )
 from torch import nn
+from torch.nn import functional as F
 from torch.utils.data import DataLoader, TensorDataset
 
 matplotlib.use("Agg")
@@ -89,6 +90,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--device", choices=("auto", "cpu", "mps"), default="auto")
     parser.add_argument("--frames-per-second", type=int, default=10)
     parser.add_argument("--baseline-name", default="baseline_2")
+    parser.add_argument("--architecture", choices=("1d", "2d"), default="1d")
+    parser.add_argument(
+        "--append-results",
+        action="store_true",
+        help="Append completed durations to existing result tables in output-dir.",
+    )
     return parser.parse_args()
 
 
@@ -106,6 +113,42 @@ def seed_everything(seed: int) -> None:
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
+
+
+def human_baseline_name(name: str) -> str:
+    return f"Baseline {name.removeprefix('baseline_').replace('_', '.')}"
+
+
+def merge_existing_results(
+    output_dir: Path,
+    filename: str,
+    current: pd.DataFrame,
+    keys: list[str],
+    append_results: bool,
+) -> pd.DataFrame:
+    """Append newly completed durations to an existing result table."""
+    path = output_dir / filename
+    if append_results and path.exists():
+        previous = pd.read_csv(path)
+        current = pd.concat([previous, current], ignore_index=True)
+        current = current.drop_duplicates(keys, keep="last")
+    return current
+
+
+def matrices_from_frame(
+    matrix_frame: pd.DataFrame,
+    class_names: list[str],
+) -> dict[int, np.ndarray]:
+    matrices: dict[int, np.ndarray] = {}
+    for duration in sorted(matrix_frame["duration_sec"].astype(int).unique()):
+        matrix = np.zeros((len(class_names), len(class_names)), dtype=int)
+        rows = matrix_frame[matrix_frame["duration_sec"].eq(duration)]
+        for row in rows.itertuples(index=False):
+            true_index = class_names.index(row.true_raga)
+            predicted_index = class_names.index(row.predicted_raga)
+            matrix[true_index, predicted_index] = int(row.count)
+        matrices[duration] = matrix
+    return matrices
 
 
 def temporal_pool(chroma: np.ndarray, target_frames: int) -> np.ndarray:
@@ -201,6 +244,48 @@ class SmallChromaCNN(nn.Module):
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
         values = self.features(inputs.transpose(1, 2))
         values = self.pool(values).squeeze(-1)
+        return self.classifier(self.dropout(values))
+
+
+class CircularPitchConv2d(nn.Module):
+    """2D convolution with circular padding across the pitch axis only."""
+
+    def __init__(self, input_channels: int, output_channels: int) -> None:
+        super().__init__()
+        self.conv = nn.Conv2d(
+            input_channels,
+            output_channels,
+            kernel_size=(7, 7),
+            padding=(3, 0),
+        )
+
+    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
+        padded = F.pad(inputs, (3, 3, 0, 0), mode="circular")
+        return self.conv(padded)
+
+
+class SmallChromaCNN2D(nn.Module):
+    """Small time-by-pitch CNN that preserves pitch locality."""
+
+    def __init__(self, class_count: int) -> None:
+        super().__init__()
+        self.features = nn.Sequential(
+            CircularPitchConv2d(1, 16),
+            nn.BatchNorm2d(16),
+            nn.ReLU(),
+            nn.MaxPool2d(kernel_size=(2, 1)),
+            CircularPitchConv2d(16, 32),
+            nn.BatchNorm2d(32),
+            nn.ReLU(),
+            nn.MaxPool2d(kernel_size=(2, 1)),
+        )
+        self.pool = nn.AdaptiveAvgPool2d((1, 12))
+        self.dropout = nn.Dropout(0.25)
+        self.classifier = nn.Linear(32 * 12, class_count)
+
+    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
+        values = self.features(inputs.unsqueeze(1))
+        values = self.pool(values).flatten(start_dim=1)
         return self.classifier(self.dropout(values))
 
 
@@ -304,8 +389,14 @@ def train_epoch(
     return float(np.mean(losses))
 
 
-def make_model(class_count: int, device: torch.device) -> SmallChromaCNN:
-    return SmallChromaCNN(class_count).to(device)
+def make_model(
+    class_count: int,
+    device: torch.device,
+    architecture: str,
+) -> nn.Module:
+    if architecture == "1d":
+        return SmallChromaCNN(class_count).to(device)
+    return SmallChromaCNN2D(class_count).to(device)
 
 
 def train_with_validation(
@@ -317,9 +408,10 @@ def train_with_validation(
     config: dict[str, Any],
     seed: int,
     device: torch.device,
+    architecture: str,
 ) -> tuple[dict[str, Any], dict[str, float], dict[str, float], float]:
     seed_everything(seed)
-    model = make_model(class_count, device)
+    model = make_model(class_count, device, architecture)
     optimizer = torch.optim.Adam(
         model.parameters(),
         lr=float(config["learning_rate"]),
@@ -390,9 +482,10 @@ def train_final(
     config: dict[str, Any],
     seed: int,
     device: torch.device,
-) -> SmallChromaCNN:
+    architecture: str,
+) -> nn.Module:
     seed_everything(seed)
-    model = make_model(class_count, device)
+    model = make_model(class_count, device, architecture)
     optimizer = torch.optim.Adam(
         model.parameters(),
         lr=float(config["learning_rate"]),
@@ -451,12 +544,20 @@ def run(args: argparse.Namespace) -> None:
         raise ValueError(f"Unsupported durations: {sorted(invalid)}")
     if args.frames_per_second <= 0:
         raise ValueError("--frames-per-second must be positive")
-    baseline_label = args.baseline_name.replace("_", " ").title()
+    baseline_label = human_baseline_name(args.baseline_name)
+    model_name = "cnn" if args.architecture == "1d" else "cnn2d"
+    model_description = (
+        "a small two-layer 1D CNN with 32 and 64 channels"
+        if args.architecture == "1d"
+        else "a small two-layer 2D CNN with 16 and 32 channels, circular pitch padding, and temporal-only pooling"
+    )
     feature_group = (
         "chroma120_sequence"
         if args.frames_per_second == TARGET_FRAMES_PER_SECOND
         else f"chroma120_sequence_{args.frames_per_second}fps"
     )
+    if args.architecture == "2d":
+        feature_group += "_cnn2d"
     input_dir = args.input_dir or (
         PROJECT_ROOT / "data" / "processed" / f"{args.corpus}_context_v2"
     )
@@ -510,11 +611,12 @@ def run(args: argparse.Namespace) -> None:
                 candidate,
                 args.seed + duration + candidate_index,
                 device,
+                args.architecture,
             )
             tuning_rows.append(
                 {
                     "duration_sec": duration,
-                    "model": "cnn",
+                    "model": model_name,
                     "candidate_index": candidate_index,
                     "config": json_config(config),
                     "train_macro_f1": train_metrics["macro_f1"],
@@ -556,7 +658,7 @@ def run(args: argparse.Namespace) -> None:
             and selected_metrics is not None
         )
         for row in tuning_rows:
-            if row["duration_sec"] == duration and row["model"] == "cnn":
+            if row["duration_sec"] == duration and row["model"] == model_name:
                 row["selected"] = int(
                     row["candidate_index"] == selected_config["candidate_index"]
                 )
@@ -569,6 +671,7 @@ def run(args: argparse.Namespace) -> None:
             selected_config,
             args.seed + duration,
             device,
+            args.architecture,
         )
         test_loader = make_loader(X_test, y_test, BATCH_SIZE, False, args.seed)
         start = time.perf_counter()
@@ -591,7 +694,7 @@ def run(args: argparse.Namespace) -> None:
         summary_rows.append(
             {
                 "feature_group": feature_group,
-                "model": "cnn",
+                "model": model_name,
                 "duration_sec": duration,
                 "n_features": CHROMA_BINS,
                 "input_frames": duration * args.frames_per_second,
@@ -631,7 +734,7 @@ def run(args: argparse.Namespace) -> None:
                 {
                     "corpus": args.corpus,
                     "feature_group": feature_group,
-                    "model": "cnn",
+                    "model": model_name,
                     "duration_sec": duration,
                     "split": split_name,
                     "n_samples": {
@@ -648,7 +751,7 @@ def run(args: argparse.Namespace) -> None:
             )
         recall_rows.extend(
             {
-                "model": "cnn",
+                "model": model_name,
                 "duration_sec": duration,
                 "raga_name": class_names[index],
                 "recall": float(value),
@@ -657,7 +760,7 @@ def run(args: argparse.Namespace) -> None:
         )
         matrix_rows.extend(
             {
-                "model": "cnn",
+                "model": model_name,
                 "duration_sec": duration,
                 "true_raga": class_names[true_index],
                 "predicted_raga": class_names[pred_index],
@@ -677,18 +780,48 @@ def run(args: argparse.Namespace) -> None:
         )
 
     assert class_names is not None
-    pd.DataFrame(summary_rows).to_csv(output_dir / "baseline_summary.csv", index=False)
-    pd.DataFrame(tuning_rows).to_csv(output_dir / "validation_tuning.csv", index=False)
-    pd.DataFrame(recall_rows).sort_values(
-        ["model", "duration_sec", "raga_name"]
-    ).to_csv(output_dir / "per_raga_recall.csv", index=False)
-    pd.DataFrame(matrix_rows).sort_values(
-        ["model", "duration_sec", "true_raga", "predicted_raga"]
-    ).to_csv(output_dir / "confusion_matrices.csv", index=False)
-    pd.DataFrame(split_metric_rows).sort_values(
-        ["model", "duration_sec", "split"]
-    ).to_csv(output_dir / "metrics_by_split.csv", index=False)
+    summary_frame = merge_existing_results(
+        output_dir,
+        "baseline_summary.csv",
+        pd.DataFrame(summary_rows),
+        ["model", "duration_sec"],
+        args.append_results,
+    ).sort_values(["model", "duration_sec"])
+    tuning_frame = merge_existing_results(
+        output_dir,
+        "validation_tuning.csv",
+        pd.DataFrame(tuning_rows),
+        ["model", "duration_sec", "candidate_index"],
+        args.append_results,
+    ).sort_values(["model", "duration_sec", "candidate_index"])
+    recall_frame = merge_existing_results(
+        output_dir,
+        "per_raga_recall.csv",
+        pd.DataFrame(recall_rows),
+        ["model", "duration_sec", "raga_name"],
+        args.append_results,
+    ).sort_values(["model", "duration_sec", "raga_name"])
+    matrix_frame = merge_existing_results(
+        output_dir,
+        "confusion_matrices.csv",
+        pd.DataFrame(matrix_rows),
+        ["model", "duration_sec", "true_raga", "predicted_raga"],
+        args.append_results,
+    ).sort_values(["model", "duration_sec", "true_raga", "predicted_raga"])
+    split_frame = merge_existing_results(
+        output_dir,
+        "metrics_by_split.csv",
+        pd.DataFrame(split_metric_rows),
+        ["model", "duration_sec", "split"],
+        args.append_results,
+    ).sort_values(["model", "duration_sec", "split"])
+    summary_frame.to_csv(output_dir / "baseline_summary.csv", index=False)
+    tuning_frame.to_csv(output_dir / "validation_tuning.csv", index=False)
+    recall_frame.to_csv(output_dir / "per_raga_recall.csv", index=False)
+    matrix_frame.to_csv(output_dir / "confusion_matrices.csv", index=False)
+    split_frame.to_csv(output_dir / "metrics_by_split.csv", index=False)
     write_combined_metrics_table(output_dir, args.baseline_name)
+    matrices = matrices_from_frame(matrix_frame, class_names)
     plot_confusion(
         output_dir, matrices, class_names, args.corpus, baseline_label
     )
@@ -696,11 +829,13 @@ def run(args: argparse.Namespace) -> None:
     run_config = {
         "corpus": args.corpus,
         "baseline_name": args.baseline_name,
+        "architecture": args.architecture,
         "input_dir": str(input_dir),
         "output_dir": str(output_dir),
         "feature_group": f"frame-level raw-audio tonic-relative chroma120 at {args.frames_per_second} fps",
-        "model": "two-layer 1D CNN with 32 and 64 channels",
-        "durations_sec": list(durations),
+        "model": model_description,
+        "durations_sec": sorted(summary_frame["duration_sec"].astype(int).unique().tolist()),
+        "append_results": args.append_results,
         "seed": args.seed,
         "device": str(device),
         "hardware": {
@@ -733,7 +868,7 @@ def run(args: argparse.Namespace) -> None:
     )
     (output_dir / "README.md").write_text(
         f"# {args.corpus} {baseline_label} CNN\n\n"
-        "This result uses a small 1D CNN on frame-level raw-audio "
+        f"This result uses {model_description} on frame-level raw-audio "
         "tonic-relative 120-bin chromagrams. Sequences were mean-pooled to "
         f"{args.frames_per_second} frames per second. Hyperparameters were selected on validation "
         "recordings; the selected model was refit on train plus validation "

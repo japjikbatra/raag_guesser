@@ -1,0 +1,219 @@
+model,duration_sec,true_raga,predicted_raga,count
+cnn2d,15,Ahira bhairav,Jōg,1
+cnn2d,15,Ahira bhairav,Śrī,1
+cnn2d,15,Alahaiyā bilāval,Ahira bhairav,1
+cnn2d,15,Alahaiyā bilāval,Alahaiyā bilāval,1
+cnn2d,15,Bairāgi,Gauḍ malhār,1
+cnn2d,15,Bairāgi,Jōg,1
+cnn2d,15,Basant,Alahaiyā bilāval,1
+cnn2d,15,Basant,Mārvā,1
+cnn2d,15,Bhairav,Dēś,1
+cnn2d,15,Bhairav,Kēdār,1
+cnn2d,15,Bhūp,Alahaiyā bilāval,2
+cnn2d,15,Bihāg,Basant,1
+cnn2d,15,Bihāg,Bihāg,1
+cnn2d,15,Bilāsakhānī tōḍī,Bilāsakhānī tōḍī,2
+cnn2d,15,Bāgēśrī,Bāgēśrī,2
+cnn2d,15,Darbāri,Kēdār,1
+cnn2d,15,Darbāri,Puriyā dhanaśrī,1
+cnn2d,15,Dēś,Rāgēśrī,1
+cnn2d,15,Dēś,Śrī,1
+cnn2d,15,Gauḍ malhār,Basant,1
+cnn2d,15,Gauḍ malhār,Gauḍ malhār,1
+cnn2d,15,Hamsadhvāni,Alahaiyā bilāval,1
+cnn2d,15,Hamsadhvāni,Mārūbihāg,1
+cnn2d,15,Jōg,Jōg,1
+cnn2d,15,Jōg,Kēdār,1
+cnn2d,15,Khamāj,Alahaiyā bilāval,1
+cnn2d,15,Khamāj,Dēś,1
+cnn2d,15,Kēdār,Gauḍ malhār,1
+cnn2d,15,Kēdār,Kēdār,1
+cnn2d,15,Lalit,Basant,1
+cnn2d,15,Lalit,Puriyā dhanaśrī,1
+cnn2d,15,Madhukauns,Madhuvanti,2
+cnn2d,15,Madhuvanti,Hamsadhvāni,1
+cnn2d,15,Madhuvanti,Madhuvanti,1
+cnn2d,15,Miyān malhār,Śrī,1
+cnn2d,15,Miyān malhār,Śuddh sāraṅg,1
+cnn2d,15,Mālkauns,Bilāsakhānī tōḍī,1
+cnn2d,15,Mālkauns,Mālkauns,1
+cnn2d,15,Mārvā,Mārvā,1
+cnn2d,15,Mārvā,Śrī,1
+cnn2d,15,Mārūbihāg,Basant,1
+cnn2d,15,Mārūbihāg,Mārūbihāg,1
+cnn2d,15,Puriyā dhanaśrī,Basant,1
+cnn2d,15,Puriyā dhanaśrī,Puriyā dhanaśrī,1
+cnn2d,15,Rāgēśrī,Bāgēśrī,1
+cnn2d,15,Rāgēśrī,Rāgēśrī,1
+cnn2d,15,Tōḍī,Tōḍī,1
+cnn2d,15,Tōḍī,Śrī,1
+cnn2d,15,Yaman kalyāṇ,Alahaiyā bilāval,1
+cnn2d,15,Yaman kalyāṇ,Yaman kalyāṇ,1
+cnn2d,15,Ābhōgī,Darbāri,1
+cnn2d,15,Ābhōgī,Miyān malhār,1
+cnn2d,15,Śrī,Śrī,2
+cnn2d,15,Śuddh sāraṅg,Madhuvanti,1
+cnn2d,15,Śuddh sāraṅg,Śuddh sāraṅg,1
+cnn2d,30,Ahira bhairav,Bāgēśrī,1
+cnn2d,30,Ahira bhairav,Śrī,1
+cnn2d,30,Alahaiyā bilāval,Ahira bhairav,1
+cnn2d,30,Alahaiyā bilāval,Alahaiyā bilāval,1
+cnn2d,30,Bairāgi,Bairāgi,1
+cnn2d,30,Bairāgi,Gauḍ malhār,1
+cnn2d,30,Basant,Madhuvanti,1
+cnn2d,30,Basant,Mārvā,1
+cnn2d,30,Bhairav,Bhairav,1
+cnn2d,30,Bhairav,Khamāj,1
+cnn2d,30,Bhūp,Alahaiyā bilāval,1
+cnn2d,30,Bhūp,Bhūp,1
+cnn2d,30,Bihāg,Bhairav,1
+cnn2d,30,Bihāg,Dēś,1
+cnn2d,30,Bilāsakhānī tōḍī,Bilāsakhānī tōḍī,2
+cnn2d,30,Bāgēśrī,Bāgēśrī,2
+cnn2d,30,Darbāri,Kēdār,1
+cnn2d,30,Darbāri,Śrī,1
+cnn2d,30,Dēś,Bhūp,2
+cnn2d,30,Gauḍ malhār,Gauḍ malhār,1
+cnn2d,30,Gauḍ malhār,Mārūbihāg,1
+cnn2d,30,Hamsadhvāni,Alahaiyā bilāval,1
+cnn2d,30,Hamsadhvāni,Mārūbihāg,1
+cnn2d,30,Jōg,Jōg,1
+cnn2d,30,Jōg,Puriyā dhanaśrī,1
+cnn2d,30,Khamāj,Dēś,1
+cnn2d,30,Khamāj,Khamāj,1
+cnn2d,30,Kēdār,Gauḍ malhār,1
+cnn2d,30,Kēdār,Kēdār,1
+cnn2d,30,Lalit,Basant,1
+cnn2d,30,Lalit,Lalit,1
+cnn2d,30,Madhukauns,Madhukauns,1
+cnn2d,30,Madhukauns,Madhuvanti,1
+cnn2d,30,Madhuvanti,Hamsadhvāni,1
+cnn2d,30,Madhuvanti,Madhuvanti,1
+cnn2d,30,Miyān malhār,Gauḍ malhār,1
+cnn2d,30,Miyān malhār,Śrī,1
+cnn2d,30,Mālkauns,Bhairav,1
+cnn2d,30,Mālkauns,Mālkauns,1
+cnn2d,30,Mārvā,Bhūp,1
+cnn2d,30,Mārvā,Mārvā,1
+cnn2d,30,Mārūbihāg,Mārūbihāg,1
+cnn2d,30,Mārūbihāg,Puriyā dhanaśrī,1
+cnn2d,30,Puriyā dhanaśrī,Puriyā dhanaśrī,2
+cnn2d,30,Rāgēśrī,Bāgēśrī,1
+cnn2d,30,Rāgēśrī,Rāgēśrī,1
+cnn2d,30,Tōḍī,Tōḍī,1
+cnn2d,30,Tōḍī,Śrī,1
+cnn2d,30,Yaman kalyāṇ,Yaman kalyāṇ,2
+cnn2d,30,Ābhōgī,Dēś,1
+cnn2d,30,Ābhōgī,Ābhōgī,1
+cnn2d,30,Śrī,Bairāgi,1
+cnn2d,30,Śrī,Śrī,1
+cnn2d,30,Śuddh sāraṅg,Madhuvanti,1
+cnn2d,30,Śuddh sāraṅg,Śuddh sāraṅg,1
+cnn2d,60,Ahira bhairav,Bāgēśrī,1
+cnn2d,60,Ahira bhairav,Śrī,1
+cnn2d,60,Alahaiyā bilāval,Ahira bhairav,1
+cnn2d,60,Alahaiyā bilāval,Alahaiyā bilāval,1
+cnn2d,60,Bairāgi,Bairāgi,1
+cnn2d,60,Bairāgi,Gauḍ malhār,1
+cnn2d,60,Basant,Basant,1
+cnn2d,60,Basant,Mārvā,1
+cnn2d,60,Bhairav,Bhairav,2
+cnn2d,60,Bhūp,Alahaiyā bilāval,1
+cnn2d,60,Bhūp,Bhūp,1
+cnn2d,60,Bihāg,Basant,1
+cnn2d,60,Bihāg,Bihāg,1
+cnn2d,60,Bilāsakhānī tōḍī,Mālkauns,1
+cnn2d,60,Bilāsakhānī tōḍī,Tōḍī,1
+cnn2d,60,Bāgēśrī,Bāgēśrī,2
+cnn2d,60,Darbāri,Kēdār,1
+cnn2d,60,Darbāri,Śrī,1
+cnn2d,60,Dēś,Bāgēśrī,1
+cnn2d,60,Dēś,Rāgēśrī,1
+cnn2d,60,Gauḍ malhār,Gauḍ malhār,1
+cnn2d,60,Gauḍ malhār,Mārūbihāg,1
+cnn2d,60,Hamsadhvāni,Alahaiyā bilāval,1
+cnn2d,60,Hamsadhvāni,Mārūbihāg,1
+cnn2d,60,Jōg,Hamsadhvāni,1
+cnn2d,60,Jōg,Jōg,1
+cnn2d,60,Khamāj,Dēś,1
+cnn2d,60,Khamāj,Khamāj,1
+cnn2d,60,Kēdār,Kēdār,1
+cnn2d,60,Kēdār,Miyān malhār,1
+cnn2d,60,Lalit,Basant,1
+cnn2d,60,Lalit,Śrī,1
+cnn2d,60,Madhukauns,Madhuvanti,2
+cnn2d,60,Madhuvanti,Hamsadhvāni,1
+cnn2d,60,Madhuvanti,Madhuvanti,1
+cnn2d,60,Miyān malhār,Gauḍ malhār,1
+cnn2d,60,Miyān malhār,Śrī,1
+cnn2d,60,Mālkauns,Bhairav,1
+cnn2d,60,Mālkauns,Mālkauns,1
+cnn2d,60,Mārvā,Mārvā,2
+cnn2d,60,Mārūbihāg,Basant,1
+cnn2d,60,Mārūbihāg,Mārūbihāg,1
+cnn2d,60,Puriyā dhanaśrī,Puriyā dhanaśrī,2
+cnn2d,60,Rāgēśrī,Bāgēśrī,1
+cnn2d,60,Rāgēśrī,Rāgēśrī,1
+cnn2d,60,Tōḍī,Tōḍī,1
+cnn2d,60,Tōḍī,Śrī,1
+cnn2d,60,Yaman kalyāṇ,Yaman kalyāṇ,1
+cnn2d,60,Yaman kalyāṇ,Śuddh sāraṅg,1
+cnn2d,60,Ābhōgī,Bāgēśrī,1
+cnn2d,60,Ābhōgī,Ābhōgī,1
+cnn2d,60,Śrī,Bairāgi,1
+cnn2d,60,Śrī,Śrī,1
+cnn2d,60,Śuddh sāraṅg,Dēś,1
+cnn2d,60,Śuddh sāraṅg,Śuddh sāraṅg,1
+cnn2d,120,Ahira bhairav,Bāgēśrī,1
+cnn2d,120,Ahira bhairav,Śrī,1
+cnn2d,120,Alahaiyā bilāval,Alahaiyā bilāval,1
+cnn2d,120,Alahaiyā bilāval,Bhūp,1
+cnn2d,120,Bairāgi,Bairāgi,1
+cnn2d,120,Bairāgi,Gauḍ malhār,1
+cnn2d,120,Basant,Basant,1
+cnn2d,120,Basant,Mārvā,1
+cnn2d,120,Bhairav,Bhairav,1
+cnn2d,120,Bhairav,Kēdār,1
+cnn2d,120,Bhūp,Bhūp,1
+cnn2d,120,Bhūp,Hamsadhvāni,1
+cnn2d,120,Bihāg,Bhairav,1
+cnn2d,120,Bihāg,Bihāg,1
+cnn2d,120,Bilāsakhānī tōḍī,Tōḍī,2
+cnn2d,120,Bāgēśrī,Bāgēśrī,1
+cnn2d,120,Bāgēśrī,Ābhōgī,1
+cnn2d,120,Darbāri,Kēdār,1
+cnn2d,120,Darbāri,Śrī,1
+cnn2d,120,Dēś,Jōg,1
+cnn2d,120,Dēś,Yaman kalyāṇ,1
+cnn2d,120,Gauḍ malhār,Basant,1
+cnn2d,120,Gauḍ malhār,Gauḍ malhār,1
+cnn2d,120,Hamsadhvāni,Alahaiyā bilāval,1
+cnn2d,120,Hamsadhvāni,Mārūbihāg,1
+cnn2d,120,Jōg,Hamsadhvāni,1
+cnn2d,120,Jōg,Jōg,1
+cnn2d,120,Khamāj,Dēś,2
+cnn2d,120,Kēdār,Kēdār,1
+cnn2d,120,Kēdār,Śuddh sāraṅg,1
+cnn2d,120,Lalit,Basant,1
+cnn2d,120,Lalit,Śrī,1
+cnn2d,120,Madhukauns,Madhuvanti,2
+cnn2d,120,Madhuvanti,Hamsadhvāni,1
+cnn2d,120,Madhuvanti,Madhuvanti,1
+cnn2d,120,Miyān malhār,Śuddh sāraṅg,2
+cnn2d,120,Mālkauns,Bhairav,1
+cnn2d,120,Mālkauns,Mālkauns,1
+cnn2d,120,Mārvā,Bhūp,1
+cnn2d,120,Mārvā,Mārvā,1
+cnn2d,120,Mārūbihāg,Yaman kalyāṇ,2
+cnn2d,120,Puriyā dhanaśrī,Basant,2
+cnn2d,120,Rāgēśrī,Bāgēśrī,1
+cnn2d,120,Rāgēśrī,Rāgēśrī,1
+cnn2d,120,Tōḍī,Basant,1
+cnn2d,120,Tōḍī,Tōḍī,1
+cnn2d,120,Yaman kalyāṇ,Yaman kalyāṇ,1
+cnn2d,120,Yaman kalyāṇ,Śuddh sāraṅg,1
+cnn2d,120,Ābhōgī,Ābhōgī,2
+cnn2d,120,Śrī,Bairāgi,1
+cnn2d,120,Śrī,Śrī,1
+cnn2d,120,Śuddh sāraṅg,Madhuvanti,1
+cnn2d,120,Śuddh sāraṅg,Śuddh sāraṅg,1

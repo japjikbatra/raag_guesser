@@ -207,6 +207,8 @@ notebooks are for exploratory inspection and visualization; the reproducible
 extraction and training commands are the scripts under `src/`.
 To inspect baseline score tables and overfitting gaps, open
 `notebooks/04_baseline_results_eda.ipynb` after running the baseline commands.
+For complete-recording length distributions and context-excerpt counts, open
+`notebooks/05_recording_duration_eda.ipynb`.
 
 ## Baseline 1: 12-bin pitch features
 
@@ -472,3 +474,73 @@ Run the Carnatic condition:
 
 The consolidated train/validation/test table is
 `results/final/baseline_2_1_metrics_by_split.csv`.
+
+## Baseline 2.2: optional 2D chroma CNN
+
+Baseline 2.2 uses the same 5-fps input and tuning protocol as Baseline 2.1,
+but applies convolutions across both time and the 120-bin pitch axis. It uses
+circular pitch padding and temporal-only pooling.
+
+Run either corpus with:
+
+```bash
+./.venv/bin/python -m src.train_context_cnn \
+  --corpus Hindustani \
+  --input-dir data/processed/Hindustani_context_v2 \
+  --output-dir results/final/baseline_2_2/Hindustani \
+  --baseline-name baseline_2_2 \
+  --architecture 2d \
+  --frames-per-second 5 \
+  --durations 15 30 60 120 \
+  --device auto \
+  --seed 271
+```
+
+Use the analogous Carnatic paths to run the Carnatic condition. The completed
+outputs are under `results/final/baseline_2_2/{Hindustani,Carnatic}/`.
+
+For a staged run, execute 15/30 first and then execute 60/120 with
+`--append-results`; the latter preserves the earlier duration rows.
+
+```bash
+# First run
+./.venv/bin/python -m src.train_context_cnn \
+  --corpus Carnatic \
+  --input-dir data/processed/Carnatic_context_v2 \
+  --output-dir results/final/baseline_2_2/Carnatic \
+  --baseline-name baseline_2_2 \
+  --architecture 2d \
+  --frames-per-second 5 \
+  --durations 15 30 \
+  --device auto \
+  --seed 271
+
+# Resume with the longer conditions
+./.venv/bin/python -m src.train_context_cnn \
+  --corpus Carnatic \
+  --input-dir data/processed/Carnatic_context_v2 \
+  --output-dir results/final/baseline_2_2/Carnatic \
+  --baseline-name baseline_2_2 \
+  --architecture 2d \
+  --frames-per-second 5 \
+  --durations 60 120 \
+  --append-results \
+  --device auto \
+  --seed 271
+```
+
+### Baseline 2.2 results
+
+| Corpus | Context | Macro-F1 | Top-1 | Top-3 |
+|---|---:|---:|---:|---:|
+| Hindustani | 15 s | 0.293 | 0.333 | 0.533 |
+| Hindustani | 30 s | 0.438 | 0.450 | 0.533 |
+| Hindustani | 60 s | 0.409 | 0.433 | 0.567 |
+| Hindustani | 120 s | 0.295 | 0.333 | 0.600 |
+| Carnatic | 15 s | 0.092 | 0.125 | 0.225 |
+| Carnatic | 30 s | 0.130 | 0.150 | 0.287 |
+| Carnatic | 60 s | 0.161 | 0.175 | 0.375 |
+| Carnatic | 120 s | 0.190 | 0.225 | 0.450 |
+
+The consolidated train/validation/test table is
+`results/final/baseline_2_2_metrics_by_split.csv`.
