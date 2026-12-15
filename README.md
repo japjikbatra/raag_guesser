@@ -51,7 +51,7 @@ and official pitch-sidecar features. It then writes compact mean/std summaries
 for the selected excerpt durations. It is resumable: existing per-recording
 `.npz` files are reused.
 
-Run the primary Hindustani extraction overnight with:
+Run the primary Hindustani extraction with:
 
 ```bash
 ./.venv/bin/python -m src.extract_audio_features \
@@ -64,3 +64,25 @@ To include the optional 120-second condition, add `120` to `--durations`.
 This is a longer-context comparison, not a substitute for a separate
 full-recording experiment. The cache and its summaries are written under
 `data/processed/raw_audio/Hindustani/`.
+
+## Exploratory analysis
+
+Export the raw-audio segment summaries as a human-readable inspection table:
+
+```bash
+./.venv/bin/python -m src.export_feature_table --corpus Hindustani
+```
+
+This writes `data/processed/raw_audio/Hindustani/feature_table.csv`, joining
+segment metadata with the 408 summary-feature columns. The NPZ files remain
+the compact modeling representation.
+
+The notebooks are separated by data stage:
+
+- `notebooks/01_raw_audio_eda.ipynb`: recording inventory, errors, durations,
+  splits, file sizes, processing times, and example frame-level plots;
+- `notebooks/02_official_pitch_feature_eda.ipynb`: pitch histograms, voicing,
+  tonic distributions, and class balance for the official baseline;
+- `notebooks/03_raw_feature_eda.ipynb`: the 408-column inspection table,
+  feature catalog, missing/outlier checks, distributions, train-only scaling,
+  and example mel/chroma plots.

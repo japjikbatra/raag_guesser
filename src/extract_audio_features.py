@@ -21,7 +21,10 @@ import argparse
 import csv
 import json
 import logging
+import shutil
+import subprocess
 import time
+from typing import Iterator
 from pathlib import Path
 from typing import Iterable
 
@@ -78,6 +81,26 @@ MATRIX_FEATURE_NAMES = (
     "mfcc_delta2",
     "scalar",
 )
+RECORDING_MANIFEST_FIELDS = [
+    "corpus",
+    "mbid",
+    "raga_id",
+    "raga_name",
+    "split",
+    "recording_duration_sec",
+    "anchor_sec",
+    "cache_path",
+    "pitch_path",
+    "tonic_path",
+    "audio_path",
+    "audio_size_bytes",
+    "tonic_fine_hz",
+    "feature_frames",
+    "feature_duration_sec",
+    "blocks",
+    "processing_time_sec",
+    "status",
+]
 
 
 def parse_args() -> argparse.Namespace:
@@ -118,7 +141,7 @@ def parse_args() -> argparse.Namespace:
 def write_csv(path: Path, rows: list[dict[str, object]], fieldnames: list[str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fieldnames)
+        writer = csv.DictWriter(handle, fieldnames=fieldnames, extrasaction="ignore")
         writer.writeheader()
         writer.writerows(rows)
 
@@ -155,19 +178,82 @@ def config_for(durations: tuple[int, ...]) -> dict[str, object]:
     }
 
 
-def load_audio_stream(path: Path):
-    """Yield fixed-size audio blocks without loading a whole recording."""
+STREAM_BLOCK_SAMPLES = (STREAM_BLOCK_LENGTH - 1) * HOP_LENGTH + N_FFT
 
-    return librosa.stream(
+
+def _read_block(stream, byte_count: int) -> bytes:
+    """Read up to byte_count bytes, handling short pipe reads."""
+
+    chunks: list[bytes] = []
+    remaining = byte_count
+    while remaining:
+        chunk = stream.read(remaining)
+        if not chunk:
+            break
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    return b"".join(chunks)
+
+
+def load_audio_stream(path: Path) -> Iterator[np.ndarray]:
+    """Yield fixed-size 22050-Hz mono blocks through an ffmpeg pipe.
+
+    Resampling before block formation avoids librosa's fractional original
+    sample advance error for sources such as 48-kHz MP3 files.
+    """
+
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        raise RuntimeError("ffmpeg is required for resampling raw audio")
+
+    command = [
+        ffmpeg,
+        "-nostdin",
+        "-v",
+        "error",
+        "-i",
         str(path),
-        block_length=STREAM_BLOCK_LENGTH,
-        frame_length=N_FFT,
-        hop_length=HOP_LENGTH,
-        sr=SAMPLE_RATE,
-        mono=True,
-        fill_value=0.0,
-        dtype=np.float32,
+        "-vn",
+        "-sn",
+        "-ac",
+        "1",
+        "-ar",
+        str(SAMPLE_RATE),
+        "-f",
+        "f32le",
+        "pipe:1",
+    ]
+    process = subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
     )
+    assert process.stdout is not None
+    assert process.stderr is not None
+    try:
+        block_bytes = STREAM_BLOCK_SAMPLES * np.dtype(np.float32).itemsize
+        while True:
+            raw = _read_block(process.stdout, block_bytes)
+            if not raw:
+                break
+            if len(raw) % np.dtype(np.float32).itemsize:
+                raise RuntimeError("ffmpeg returned an incomplete float32 audio sample")
+            block = np.frombuffer(raw, dtype=np.float32)
+            if block.size < STREAM_BLOCK_SAMPLES:
+                block = np.pad(block, (0, STREAM_BLOCK_SAMPLES - block.size))
+            yield block
+
+        error_output = process.stderr.read().decode("utf-8", errors="replace").strip()
+        return_code = process.wait()
+        if return_code != 0:
+            detail = f": {error_output}" if error_output else ""
+            raise RuntimeError(f"ffmpeg exited with status {return_code}{detail}")
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+        process.stdout.close()
+        process.stderr.close()
 
 
 def aligned_feature_block(y: np.ndarray, tonic_hz: float) -> dict[str, np.ndarray]:
@@ -390,7 +476,15 @@ def build_cache(args: argparse.Namespace) -> None:
         LOGGER.info("[%d/%d] %s", index, len(recordings), recording.mbid)
         try:
             if cache_path.exists() and not args.overwrite:
-                cache_info = read_cache_metadata(cache_path)
+                try:
+                    cache_info = read_cache_metadata(cache_path)
+                except Exception as exc:  # noqa: BLE001 - partial files are recoverable
+                    LOGGER.warning(
+                        "Existing cache is unreadable for %s; recomputing it (%s)",
+                        recording.mbid,
+                        exc,
+                    )
+                    cache_info = extract_recording(recording, cache_path)
             else:
                 cache_info = extract_recording(recording, cache_path)
 
@@ -405,6 +499,16 @@ def build_cache(args: argparse.Namespace) -> None:
                 "cache_path": relative_to_project(cache_path),
                 "pitch_path": relative_to_project(recording.pitch_path),
                 "tonic_path": relative_to_project(recording.tonic_path),
+                "audio_path": (
+                    relative_to_project(recording.audio_path)
+                    if recording.audio_path is not None
+                    else ""
+                ),
+                "audio_size_bytes": (
+                    recording.audio_path.stat().st_size
+                    if recording.audio_path is not None
+                    else ""
+                ),
                 **cache_info,
             }
             recording_rows.append(recording_row)
@@ -446,7 +550,7 @@ def build_cache(args: argparse.Namespace) -> None:
         write_csv(
             output_dir / "recordings_manifest.csv",
             recording_rows,
-            list(recording_rows[0].keys()) if recording_rows else ["mbid", "status"],
+            RECORDING_MANIFEST_FIELDS,
         )
         write_csv(
             output_dir / "segments_manifest.csv",
