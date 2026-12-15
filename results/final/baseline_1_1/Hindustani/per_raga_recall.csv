@@ -1,0 +1,361 @@
+model,duration_sec,raga_name,recall
+logistic,15,Ahira bhairav,0.0
+logistic,15,Alahaiyā bilāval,0.5
+logistic,15,Bairāgi,0.0
+logistic,15,Basant,0.0
+logistic,15,Bhairav,0.5
+logistic,15,Bhūp,0.5
+logistic,15,Bihāg,0.5
+logistic,15,Bilāsakhānī tōḍī,0.0
+logistic,15,Bāgēśrī,0.0
+logistic,15,Darbāri,1.0
+logistic,15,Dēś,0.5
+logistic,15,Gauḍ malhār,0.0
+logistic,15,Hamsadhvāni,0.0
+logistic,15,Jōg,0.0
+logistic,15,Khamāj,0.0
+logistic,15,Kēdār,1.0
+logistic,15,Lalit,0.0
+logistic,15,Madhukauns,1.0
+logistic,15,Madhuvanti,0.5
+logistic,15,Miyān malhār,0.5
+logistic,15,Mālkauns,0.5
+logistic,15,Mārvā,0.5
+logistic,15,Mārūbihāg,0.0
+logistic,15,Puriyā dhanaśrī,0.5
+logistic,15,Rāgēśrī,0.5
+logistic,15,Tōḍī,0.0
+logistic,15,Yaman kalyāṇ,0.0
+logistic,15,Ābhōgī,0.5
+logistic,15,Śrī,1.0
+logistic,15,Śuddh sāraṅg,0.5
+logistic,30,Ahira bhairav,0.5
+logistic,30,Alahaiyā bilāval,0.5
+logistic,30,Bairāgi,0.5
+logistic,30,Basant,1.0
+logistic,30,Bhairav,1.0
+logistic,30,Bhūp,1.0
+logistic,30,Bihāg,0.5
+logistic,30,Bilāsakhānī tōḍī,0.0
+logistic,30,Bāgēśrī,0.0
+logistic,30,Darbāri,0.5
+logistic,30,Dēś,1.0
+logistic,30,Gauḍ malhār,0.0
+logistic,30,Hamsadhvāni,0.0
+logistic,30,Jōg,0.0
+logistic,30,Khamāj,0.0
+logistic,30,Kēdār,1.0
+logistic,30,Lalit,0.0
+logistic,30,Madhukauns,1.0
+logistic,30,Madhuvanti,0.0
+logistic,30,Miyān malhār,0.0
+logistic,30,Mālkauns,0.5
+logistic,30,Mārvā,0.5
+logistic,30,Mārūbihāg,0.0
+logistic,30,Puriyā dhanaśrī,0.5
+logistic,30,Rāgēśrī,0.5
+logistic,30,Tōḍī,0.0
+logistic,30,Yaman kalyāṇ,0.0
+logistic,30,Ābhōgī,0.0
+logistic,30,Śrī,0.5
+logistic,30,Śuddh sāraṅg,1.0
+logistic,60,Ahira bhairav,0.0
+logistic,60,Alahaiyā bilāval,0.5
+logistic,60,Bairāgi,0.5
+logistic,60,Basant,1.0
+logistic,60,Bhairav,1.0
+logistic,60,Bhūp,1.0
+logistic,60,Bihāg,1.0
+logistic,60,Bilāsakhānī tōḍī,0.5
+logistic,60,Bāgēśrī,0.5
+logistic,60,Darbāri,0.0
+logistic,60,Dēś,1.0
+logistic,60,Gauḍ malhār,0.0
+logistic,60,Hamsadhvāni,0.5
+logistic,60,Jōg,0.0
+logistic,60,Khamāj,0.0
+logistic,60,Kēdār,1.0
+logistic,60,Lalit,1.0
+logistic,60,Madhukauns,1.0
+logistic,60,Madhuvanti,0.5
+logistic,60,Miyān malhār,0.5
+logistic,60,Mālkauns,1.0
+logistic,60,Mārvā,1.0
+logistic,60,Mārūbihāg,0.0
+logistic,60,Puriyā dhanaśrī,0.5
+logistic,60,Rāgēśrī,0.5
+logistic,60,Tōḍī,0.5
+logistic,60,Yaman kalyāṇ,0.0
+logistic,60,Ābhōgī,0.5
+logistic,60,Śrī,0.5
+logistic,60,Śuddh sāraṅg,1.0
+logistic,120,Ahira bhairav,0.5
+logistic,120,Alahaiyā bilāval,0.5
+logistic,120,Bairāgi,1.0
+logistic,120,Basant,1.0
+logistic,120,Bhairav,1.0
+logistic,120,Bhūp,1.0
+logistic,120,Bihāg,1.0
+logistic,120,Bilāsakhānī tōḍī,1.0
+logistic,120,Bāgēśrī,0.5
+logistic,120,Darbāri,0.0
+logistic,120,Dēś,1.0
+logistic,120,Gauḍ malhār,0.5
+logistic,120,Hamsadhvāni,0.5
+logistic,120,Jōg,0.0
+logistic,120,Khamāj,0.0
+logistic,120,Kēdār,1.0
+logistic,120,Lalit,1.0
+logistic,120,Madhukauns,1.0
+logistic,120,Madhuvanti,1.0
+logistic,120,Miyān malhār,1.0
+logistic,120,Mālkauns,1.0
+logistic,120,Mārvā,1.0
+logistic,120,Mārūbihāg,0.0
+logistic,120,Puriyā dhanaśrī,0.5
+logistic,120,Rāgēśrī,1.0
+logistic,120,Tōḍī,1.0
+logistic,120,Yaman kalyāṇ,0.5
+logistic,120,Ābhōgī,0.5
+logistic,120,Śrī,1.0
+logistic,120,Śuddh sāraṅg,1.0
+mlp,15,Ahira bhairav,0.0
+mlp,15,Alahaiyā bilāval,0.0
+mlp,15,Bairāgi,0.0
+mlp,15,Basant,0.5
+mlp,15,Bhairav,0.5
+mlp,15,Bhūp,0.5
+mlp,15,Bihāg,0.0
+mlp,15,Bilāsakhānī tōḍī,0.0
+mlp,15,Bāgēśrī,0.0
+mlp,15,Darbāri,0.0
+mlp,15,Dēś,0.5
+mlp,15,Gauḍ malhār,0.0
+mlp,15,Hamsadhvāni,0.5
+mlp,15,Jōg,0.0
+mlp,15,Khamāj,0.0
+mlp,15,Kēdār,0.0
+mlp,15,Lalit,0.5
+mlp,15,Madhukauns,1.0
+mlp,15,Madhuvanti,0.0
+mlp,15,Miyān malhār,0.5
+mlp,15,Mālkauns,0.0
+mlp,15,Mārvā,0.5
+mlp,15,Mārūbihāg,0.0
+mlp,15,Puriyā dhanaśrī,0.0
+mlp,15,Rāgēśrī,0.0
+mlp,15,Tōḍī,1.0
+mlp,15,Yaman kalyāṇ,0.0
+mlp,15,Ābhōgī,0.5
+mlp,15,Śrī,1.0
+mlp,15,Śuddh sāraṅg,1.0
+mlp,30,Ahira bhairav,0.5
+mlp,30,Alahaiyā bilāval,0.5
+mlp,30,Bairāgi,0.5
+mlp,30,Basant,1.0
+mlp,30,Bhairav,1.0
+mlp,30,Bhūp,1.0
+mlp,30,Bihāg,1.0
+mlp,30,Bilāsakhānī tōḍī,0.0
+mlp,30,Bāgēśrī,0.0
+mlp,30,Darbāri,0.5
+mlp,30,Dēś,0.5
+mlp,30,Gauḍ malhār,0.0
+mlp,30,Hamsadhvāni,0.0
+mlp,30,Jōg,0.0
+mlp,30,Khamāj,0.0
+mlp,30,Kēdār,1.0
+mlp,30,Lalit,0.0
+mlp,30,Madhukauns,0.5
+mlp,30,Madhuvanti,0.5
+mlp,30,Miyān malhār,1.0
+mlp,30,Mālkauns,0.0
+mlp,30,Mārvā,0.0
+mlp,30,Mārūbihāg,0.0
+mlp,30,Puriyā dhanaśrī,0.5
+mlp,30,Rāgēśrī,0.5
+mlp,30,Tōḍī,0.5
+mlp,30,Yaman kalyāṇ,0.0
+mlp,30,Ābhōgī,0.0
+mlp,30,Śrī,1.0
+mlp,30,Śuddh sāraṅg,1.0
+mlp,60,Ahira bhairav,0.0
+mlp,60,Alahaiyā bilāval,1.0
+mlp,60,Bairāgi,0.5
+mlp,60,Basant,1.0
+mlp,60,Bhairav,1.0
+mlp,60,Bhūp,1.0
+mlp,60,Bihāg,1.0
+mlp,60,Bilāsakhānī tōḍī,0.0
+mlp,60,Bāgēśrī,0.5
+mlp,60,Darbāri,0.0
+mlp,60,Dēś,1.0
+mlp,60,Gauḍ malhār,0.5
+mlp,60,Hamsadhvāni,0.5
+mlp,60,Jōg,0.0
+mlp,60,Khamāj,0.0
+mlp,60,Kēdār,1.0
+mlp,60,Lalit,1.0
+mlp,60,Madhukauns,0.5
+mlp,60,Madhuvanti,0.5
+mlp,60,Miyān malhār,0.0
+mlp,60,Mālkauns,1.0
+mlp,60,Mārvā,0.5
+mlp,60,Mārūbihāg,0.0
+mlp,60,Puriyā dhanaśrī,0.5
+mlp,60,Rāgēśrī,1.0
+mlp,60,Tōḍī,0.5
+mlp,60,Yaman kalyāṇ,0.0
+mlp,60,Ābhōgī,0.5
+mlp,60,Śrī,1.0
+mlp,60,Śuddh sāraṅg,1.0
+mlp,120,Ahira bhairav,0.5
+mlp,120,Alahaiyā bilāval,0.5
+mlp,120,Bairāgi,0.5
+mlp,120,Basant,1.0
+mlp,120,Bhairav,1.0
+mlp,120,Bhūp,1.0
+mlp,120,Bihāg,1.0
+mlp,120,Bilāsakhānī tōḍī,1.0
+mlp,120,Bāgēśrī,0.5
+mlp,120,Darbāri,0.0
+mlp,120,Dēś,0.0
+mlp,120,Gauḍ malhār,0.0
+mlp,120,Hamsadhvāni,0.5
+mlp,120,Jōg,0.0
+mlp,120,Khamāj,0.0
+mlp,120,Kēdār,1.0
+mlp,120,Lalit,1.0
+mlp,120,Madhukauns,1.0
+mlp,120,Madhuvanti,1.0
+mlp,120,Miyān malhār,1.0
+mlp,120,Mālkauns,1.0
+mlp,120,Mārvā,1.0
+mlp,120,Mārūbihāg,0.5
+mlp,120,Puriyā dhanaśrī,0.5
+mlp,120,Rāgēśrī,0.5
+mlp,120,Tōḍī,1.0
+mlp,120,Yaman kalyāṇ,0.0
+mlp,120,Ābhōgī,0.5
+mlp,120,Śrī,1.0
+mlp,120,Śuddh sāraṅg,1.0
+knn,15,Ahira bhairav,0.0
+knn,15,Alahaiyā bilāval,0.5
+knn,15,Bairāgi,0.0
+knn,15,Basant,1.0
+knn,15,Bhairav,0.5
+knn,15,Bhūp,0.5
+knn,15,Bihāg,0.5
+knn,15,Bilāsakhānī tōḍī,0.0
+knn,15,Bāgēśrī,0.0
+knn,15,Darbāri,0.0
+knn,15,Dēś,0.5
+knn,15,Gauḍ malhār,0.0
+knn,15,Hamsadhvāni,0.5
+knn,15,Jōg,0.0
+knn,15,Khamāj,0.0
+knn,15,Kēdār,0.0
+knn,15,Lalit,0.0
+knn,15,Madhukauns,0.0
+knn,15,Madhuvanti,0.0
+knn,15,Miyān malhār,0.0
+knn,15,Mālkauns,0.0
+knn,15,Mārvā,0.0
+knn,15,Mārūbihāg,0.0
+knn,15,Puriyā dhanaśrī,0.5
+knn,15,Rāgēśrī,0.5
+knn,15,Tōḍī,0.0
+knn,15,Yaman kalyāṇ,0.0
+knn,15,Ābhōgī,0.0
+knn,15,Śrī,1.0
+knn,15,Śuddh sāraṅg,0.5
+knn,30,Ahira bhairav,0.0
+knn,30,Alahaiyā bilāval,1.0
+knn,30,Bairāgi,0.5
+knn,30,Basant,0.5
+knn,30,Bhairav,0.5
+knn,30,Bhūp,1.0
+knn,30,Bihāg,1.0
+knn,30,Bilāsakhānī tōḍī,0.5
+knn,30,Bāgēśrī,0.0
+knn,30,Darbāri,0.0
+knn,30,Dēś,1.0
+knn,30,Gauḍ malhār,0.5
+knn,30,Hamsadhvāni,0.5
+knn,30,Jōg,0.0
+knn,30,Khamāj,0.0
+knn,30,Kēdār,0.5
+knn,30,Lalit,0.0
+knn,30,Madhukauns,0.0
+knn,30,Madhuvanti,0.0
+knn,30,Miyān malhār,0.0
+knn,30,Mālkauns,0.0
+knn,30,Mārvā,0.0
+knn,30,Mārūbihāg,0.0
+knn,30,Puriyā dhanaśrī,0.5
+knn,30,Rāgēśrī,0.5
+knn,30,Tōḍī,0.0
+knn,30,Yaman kalyāṇ,0.0
+knn,30,Ābhōgī,0.0
+knn,30,Śrī,0.0
+knn,30,Śuddh sāraṅg,1.0
+knn,60,Ahira bhairav,0.0
+knn,60,Alahaiyā bilāval,0.5
+knn,60,Bairāgi,1.0
+knn,60,Basant,1.0
+knn,60,Bhairav,0.5
+knn,60,Bhūp,0.5
+knn,60,Bihāg,0.5
+knn,60,Bilāsakhānī tōḍī,0.0
+knn,60,Bāgēśrī,0.5
+knn,60,Darbāri,0.0
+knn,60,Dēś,0.0
+knn,60,Gauḍ malhār,0.0
+knn,60,Hamsadhvāni,1.0
+knn,60,Jōg,0.0
+knn,60,Khamāj,0.0
+knn,60,Kēdār,1.0
+knn,60,Lalit,1.0
+knn,60,Madhukauns,0.0
+knn,60,Madhuvanti,0.5
+knn,60,Miyān malhār,0.0
+knn,60,Mālkauns,0.0
+knn,60,Mārvā,1.0
+knn,60,Mārūbihāg,0.0
+knn,60,Puriyā dhanaśrī,0.5
+knn,60,Rāgēśrī,0.5
+knn,60,Tōḍī,1.0
+knn,60,Yaman kalyāṇ,0.5
+knn,60,Ābhōgī,0.5
+knn,60,Śrī,1.0
+knn,60,Śuddh sāraṅg,1.0
+knn,120,Ahira bhairav,0.0
+knn,120,Alahaiyā bilāval,0.5
+knn,120,Bairāgi,1.0
+knn,120,Basant,1.0
+knn,120,Bhairav,1.0
+knn,120,Bhūp,0.5
+knn,120,Bihāg,1.0
+knn,120,Bilāsakhānī tōḍī,1.0
+knn,120,Bāgēśrī,1.0
+knn,120,Darbāri,0.0
+knn,120,Dēś,1.0
+knn,120,Gauḍ malhār,0.5
+knn,120,Hamsadhvāni,0.5
+knn,120,Jōg,0.0
+knn,120,Khamāj,0.0
+knn,120,Kēdār,1.0
+knn,120,Lalit,0.5
+knn,120,Madhukauns,1.0
+knn,120,Madhuvanti,1.0
+knn,120,Miyān malhār,0.5
+knn,120,Mālkauns,0.0
+knn,120,Mārvā,1.0
+knn,120,Mārūbihāg,1.0
+knn,120,Puriyā dhanaśrī,0.5
+knn,120,Rāgēśrī,0.5
+knn,120,Tōḍī,0.5
+knn,120,Yaman kalyāṇ,0.0
+knn,120,Ābhōgī,0.5
+knn,120,Śrī,1.0
+knn,120,Śuddh sāraṅg,1.0

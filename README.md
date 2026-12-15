@@ -337,6 +337,7 @@ The compact result organization is:
 - `results/final/baseline_1/Hindustani/`: current controlled Hindustani
   baseline;
 - `results/final/baseline_1/Carnatic/`: current controlled Carnatic baseline;
+- `results/final/baseline_1_1/`: four-window pitch12 baseline for both corpora;
 - `results/preliminary/`: older exploratory baseline outputs, retained for
   context but not part of Baseline 1.
 
@@ -383,6 +384,24 @@ The result directories contain readable split metrics, tuning results,
 per-rāga recall, confusion matrices, and runtime measurements. Baseline 1.1
 does not increase the number of independent recordings; it increases the
 number of within-recording training examples while preserving the split.
+
+### Baseline 1.1 results
+
+Cells show recording-level test `Macro-F1 / Top-1 / Top-3`.
+
+| Corpus | Context | Logistic | MLP | kNN |
+|---|---:|---:|---:|---:|
+| Hindustani | 15 s | 0.343 / 0.350 / 0.583 | 0.235 / 0.283 / 0.517 | 0.181 / 0.217 / 0.417 |
+| Hindustani | 30 s | 0.341 / 0.400 / 0.767 | 0.386 / 0.433 / 0.700 | 0.268 / 0.317 / 0.583 |
+| Hindustani | 60 s | 0.538 / 0.567 / 0.800 | 0.510 / 0.567 / 0.767 | 0.408 / 0.467 / 0.733 |
+| Hindustani | 120 s | 0.701 / 0.733 / 0.900 | 0.632 / 0.650 / 0.883 | 0.616 / 0.633 / 0.867 |
+| Carnatic | 15 s | 0.404 / 0.450 / 0.750 | 0.421 / 0.450 / 0.750 | 0.371 / 0.400 / 0.638 |
+| Carnatic | 30 s | 0.529 / 0.550 / 0.813 | 0.510 / 0.525 / 0.750 | 0.435 / 0.475 / 0.738 |
+| Carnatic | 60 s | 0.597 / 0.613 / 0.825 | 0.590 / 0.613 / 0.825 | 0.513 / 0.538 / 0.813 |
+| Carnatic | 120 s | 0.633 / 0.663 / 0.788 | 0.600 / 0.625 / 0.788 | 0.565 / 0.575 / 0.763 |
+
+The combined train/validation/test table is
+`results/final/baseline_1_1_metrics_by_split.csv`.
 
 ## Baseline 2: temporal CNN
 

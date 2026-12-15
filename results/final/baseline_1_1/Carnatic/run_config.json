@@ -1,0 +1,24 @@
+{
+  "corpus": "Carnatic",
+  "baseline_name": "baseline_1_1",
+  "input_dir": "data/processed/Carnatic_baseline_1_1",
+  "output_dir": "results/final/baseline_1_1/Carnatic",
+  "feature_group": "four non-overlapping windows of 12-bin tonic-relative pitch histograms",
+  "models": [
+    "logistic",
+    "mlp",
+    "knn"
+  ],
+  "seed": 271,
+  "recording_split_policy": "all windows inherit the complete recording split",
+  "training_examples": "each window is a separate training example",
+  "evaluation_primary": "mean window probabilities per recording",
+  "validation_selection": "recording-level validation Macro-F1, then Top-1 and Top-3",
+  "final_fit": "selected configuration refit on train plus validation",
+  "test_used_for_selection": false,
+  "hardware": {
+    "platform": "macOS-15.5-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.12.7"
+  }
+}
