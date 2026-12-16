@@ -1,0 +1,14 @@
+{
+  "duration_sec": 60,
+  "checkpoint": "checkpoints/cnn_attention/Hindustani/duration_60s.pt",
+  "encoder_checkpoint": "checkpoints/baseline_2_5/Hindustani/duration_60s.pt",
+  "encoder_state_source": "Baseline 2.5 model_state_dict",
+  "n_test_segments": 1378,
+  "n_attention_steps": 75,
+  "device": "cpu",
+  "seed": 271,
+  "outputs": [
+    "test_attention_weights.npz",
+    "attention_top_times.csv"
+  ]
+}

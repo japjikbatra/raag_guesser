@@ -67,6 +67,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--device", choices=("auto", "cpu", "mps"), default="auto")
     parser.add_argument("--dropout", type=float, default=DEFAULT_DROPOUT)
     parser.add_argument("--patience", type=int, default=DEFAULT_PATIENCE)
+    parser.add_argument(
+        "--segments-per-recording-per-epoch",
+        type=int,
+        default=SEGMENTS_PER_RECORDING_PER_EPOCH,
+        help="Number of recording-balanced training draws per recording per epoch.",
+    )
     parser.add_argument("--baseline-name", default="baseline_2_5")
     parser.add_argument(
         "--evaluation-protocol",
@@ -191,6 +197,7 @@ def make_loader(
     batch_size: int,
     seed: int,
     balanced: bool,
+    segments_per_recording_per_epoch: int = SEGMENTS_PER_RECORDING_PER_EPOCH,
 ) -> DataLoader:
     generator = torch.Generator().manual_seed(seed)
     if balanced:
@@ -201,7 +208,7 @@ def make_loader(
         )
         sampler = WeightedRandomSampler(
             torch.as_tensor(weights, dtype=torch.double),
-            num_samples=max(1, len(counts) * SEGMENTS_PER_RECORDING_PER_EPOCH),
+            num_samples=max(1, len(counts) * segments_per_recording_per_epoch),
             replacement=True,
             generator=generator,
         )
@@ -335,6 +342,7 @@ def fit_validation(
     device: torch.device,
     dropout: float,
     patience: int,
+    segments_per_recording_per_epoch: int = SEGMENTS_PER_RECORDING_PER_EPOCH,
 ) -> tuple[dict[str, Any], dict[str, float], dict[str, float], float, list[dict[str, Any]]]:
     seed_everything(seed)
     model = SmallChromaCNN2D(class_count, dropout).to(device)
@@ -350,6 +358,7 @@ def fit_validation(
         MULTI_SEGMENT_BATCH_SIZE,
         seed,
         balanced=True,
+        segments_per_recording_per_epoch=segments_per_recording_per_epoch,
     )
     validation_loader = make_loader(
         dataset,
@@ -447,6 +456,7 @@ def train_final(
     config: dict[str, Any],
     seed: int,
     device: torch.device,
+    segments_per_recording_per_epoch: int = SEGMENTS_PER_RECORDING_PER_EPOCH,
 ) -> nn.Module:
     seed_everything(seed)
     model = SmallChromaCNN2D(class_count, float(config["dropout"])).to(device)
@@ -462,6 +472,7 @@ def train_final(
         MULTI_SEGMENT_BATCH_SIZE,
         seed,
         balanced=True,
+        segments_per_recording_per_epoch=segments_per_recording_per_epoch,
     )
     for _ in range(max(1, int(config["best_epoch"]))):
         train_epoch(model, loader, optimizer, device)
@@ -548,6 +559,8 @@ def run(args: argparse.Namespace) -> None:
     durations = tuple(sorted(set(args.durations)))
     if set(durations) - set(DURATIONS):
         raise ValueError(f"Supported durations are {DURATIONS}")
+    if args.segments_per_recording_per_epoch < 1:
+        raise ValueError("--segments-per-recording-per-epoch must be positive")
     if not 0.0 <= args.dropout < 1.0:
         raise ValueError("--dropout must be in [0, 1)")
     if args.patience < 1:
@@ -588,10 +601,12 @@ def run(args: argparse.Namespace) -> None:
             selection_train_indices = representative_indices(
                 train_indices,
                 table_recording_ids,
+                max_segments_per_recording=args.segments_per_recording_per_epoch,
             )
             selection_validation_indices = representative_indices(
                 validation_indices,
                 table_recording_ids,
+                max_segments_per_recording=args.segments_per_recording_per_epoch,
             )
         else:
             selection_train_indices = train_indices
@@ -620,6 +635,7 @@ def run(args: argparse.Namespace) -> None:
                 device,
                 args.dropout,
                 args.patience,
+                args.segments_per_recording_per_epoch,
             )
             history_rows.extend(
                 {
@@ -684,6 +700,7 @@ def run(args: argparse.Namespace) -> None:
                 selected_config,
                 args.seed + duration,
                 device,
+                args.segments_per_recording_per_epoch,
             )
             refit_model_state = {
                 name: value.detach().cpu().clone()
@@ -917,7 +934,7 @@ def run(args: argparse.Namespace) -> None:
         "window_policy": "non-overlapping windows from the beginning; trailing remainder omitted",
         "recording_split_policy": "all segments inherit the complete recording split",
         "training_sampling": "inverse segment-count weighted sampling per recording",
-        "segments_per_recording_per_epoch": SEGMENTS_PER_RECORDING_PER_EPOCH,
+        "segments_per_recording_per_epoch": args.segments_per_recording_per_epoch,
         "batch_size": MULTI_SEGMENT_BATCH_SIZE,
         "evaluation_primary": "recording-level mean probability across segments",
         "checkpoint_policy": "one local .pt checkpoint per duration, containing the highest-validation-Macro-F1 model state; checkpoints are ignored by Git",

@@ -1,8 +1,9 @@
 """Train frozen-CNN temporal heads for the Hindustani short-context study.
 
 The CNN encoder is loaded from a Baseline 2.5 best-validation checkpoint and
-remains frozen. This module compares a small LSTM and TCN temporal head without
-changing the raw-audio preprocessing, window manifest, or recording splits.
+remains frozen. This module compares small LSTM, TCN, and attention temporal
+heads without changing the raw-audio preprocessing, window manifest, or
+recording splits.
 """
 
 from __future__ import annotations
@@ -50,7 +51,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 TEMPORAL_WIDTH = 64
 PITCH_POOL_BINS = 12
 HEAD_DROPOUT = 0.25
-SUPPORTED_MODELS = ("lstm", "tcn")
+SUPPORTED_MODELS = ("lstm", "tcn", "attention")
 
 
 def parse_args() -> argparse.Namespace:
@@ -130,28 +131,38 @@ class FrozenCNNTemporalModel(nn.Module):
         for parameter in self.encoder.parameters():
             parameter.requires_grad = False
         self.model_name = model_name
-        self.projection = nn.Sequential(
-            nn.Linear(32 * PITCH_POOL_BINS, TEMPORAL_WIDTH),
-            nn.ReLU(),
-            nn.Dropout(dropout),
-        )
-        if model_name == "lstm":
-            self.temporal = nn.LSTM(
-                input_size=TEMPORAL_WIDTH,
-                hidden_size=TEMPORAL_WIDTH,
-                num_layers=1,
-                batch_first=True,
-                bidirectional=False,
-            )
-            self.tcn_blocks = None
-        else:
+        self.projection: nn.Module | None
+        if model_name == "attention":
+            self.projection = None
+            self.attention = nn.Linear(32 * PITCH_POOL_BINS, 1)
             self.temporal = None
-            self.tcn_blocks = nn.ModuleList(
-                ResidualTCNBlock(TEMPORAL_WIDTH, dilation, dropout)
-                for dilation in (1, 2, 4, 8)
+            self.tcn_blocks = None
+            self.classifier = nn.Linear(32 * PITCH_POOL_BINS, class_count)
+        else:
+            self.projection = nn.Sequential(
+                nn.Linear(32 * PITCH_POOL_BINS, TEMPORAL_WIDTH),
+                nn.ReLU(),
+                nn.Dropout(dropout),
             )
+            self.attention = None
+            if model_name == "lstm":
+                self.temporal = nn.LSTM(
+                    input_size=TEMPORAL_WIDTH,
+                    hidden_size=TEMPORAL_WIDTH,
+                    num_layers=1,
+                    batch_first=True,
+                    bidirectional=False,
+                )
+                self.tcn_blocks = None
+            else:
+                self.temporal = None
+                self.tcn_blocks = nn.ModuleList(
+                    ResidualTCNBlock(TEMPORAL_WIDTH, dilation, dropout)
+                    for dilation in (1, 2, 4, 8)
+                )
+            self.dropout = nn.Dropout(dropout)
+            self.classifier = nn.Linear(TEMPORAL_WIDTH, class_count)
         self.dropout = nn.Dropout(dropout)
-        self.classifier = nn.Linear(TEMPORAL_WIDTH, class_count)
 
     def cnn_feature_map(self, inputs: torch.Tensor) -> torch.Tensor:
         self.encoder.eval()
@@ -167,6 +178,12 @@ class FrozenCNNTemporalModel(nn.Module):
         return pooled.permute(0, 2, 1, 3).flatten(start_dim=2)
 
     def forward_encoded(self, encoded: torch.Tensor) -> torch.Tensor:
+        if self.model_name == "attention":
+            weights = self.attention_weights_encoded(encoded)
+            pooled = torch.sum(encoded * weights.unsqueeze(-1), dim=1)
+            return self.classifier(self.dropout(pooled))
+
+        assert self.projection is not None
         sequence = self.projection(encoded)
         if self.model_name == "lstm":
             assert self.temporal is not None
@@ -179,6 +196,14 @@ class FrozenCNNTemporalModel(nn.Module):
             outputs = outputs.transpose(1, 2)
         pooled = outputs.mean(dim=1)
         return self.classifier(self.dropout(pooled))
+
+    def attention_weights_encoded(self, encoded: torch.Tensor) -> torch.Tensor:
+        """Return normalized temporal weights for the attention head."""
+
+        if self.model_name != "attention" or self.attention is None:
+            raise ValueError("Attention weights are only available for the attention head")
+        scores = self.attention(encoded).squeeze(-1)
+        return torch.softmax(scores, dim=1)
 
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
         return self.forward_encoded(self.cnn_sequence(inputs))
@@ -731,16 +756,30 @@ def run(args: argparse.Namespace) -> None:
             "test_segment_top1_accuracy": test_segment["top1_accuracy"],
             "test_segment_top3_accuracy": test_segment["top3_accuracy"],
         })
+        if args.model == "attention":
+            projection_config = "none; attention operates on 384-d per-timestep features"
+            temporal_head_config = "Linear(384,1) scalar scorer with softmax over time"
+            pooling_config = "attention-weighted temporal average"
+            classifier_config = "Linear(384, 30)"
+        else:
+            projection_config = "Linear(384, 64) -> ReLU -> Dropout(0.25)"
+            temporal_head_config = (
+                "LSTM(64,64,batch_first=True)"
+                if args.model == "lstm"
+                else "four residual Conv1d blocks, channels=64, kernel=3, dilations=1,2,4,8"
+            )
+            pooling_config = "mean over temporal outputs"
+            classifier_config = "Linear(64, 30)"
         temporal_model_config = {
             "model_name": args.model,
             "encoder": "SmallChromaCNN2D",
             "encoder_is_frozen": True,
             "encoder_feature_method": "model.encoder.encode(x)",
             "pitch_pool_bins": PITCH_POOL_BINS,
-            "projection": "Linear(384, 64) -> ReLU -> Dropout(0.25)",
-            "temporal_head": "LSTM(64,64,batch_first=True)" if args.model == "lstm" else "four residual Conv1d blocks, channels=64, kernel=3, dilations=1,2,4,8",
-            "pooling": "mean over temporal outputs",
-            "classifier": "Linear(64, 30)",
+            "projection": projection_config,
+            "temporal_head": temporal_head_config,
+            "pooling": pooling_config,
+            "classifier": classifier_config,
             "total_parameters": total_parameters,
             "trainable_parameters": trainable_parameters,
         }

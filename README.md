@@ -785,6 +785,31 @@ features per timestep. The LSTM and TCN use the same windows, recording split,
 seed, optimizer candidates, validation selection, and recording-level
 aggregation. No new audio features are extracted.
 
+### Hindustani test results
+
+These are recording-level test results. Each entry is
+`Macro-F1 / Top-1 / Top-3`:
+
+| Duration | CNN Baseline 2.5 | CNN-LSTM | CNN-TCN |
+|---|---:|---:|---:|
+| 15 s | **0.517 / 0.550 / 0.817** | 0.061 / 0.083 / 0.350 | 0.162 / 0.183 / 0.467 |
+| 30 s | **0.628 / 0.633 / 0.817** | 0.116 / 0.150 / 0.333 | 0.249 / 0.267 / 0.500 |
+| 60 s | **0.569 / 0.617 / 0.817** | 0.306 / 0.350 / 0.500 | 0.255 / 0.300 / 0.533 |
+| 120 s | **0.617 / 0.650 / 0.833** | 0.127 / 0.183 / 0.533 | 0.277 / 0.283 / 0.517 |
+
+The Baseline 2.5 values follow its reported refit evaluation protocol. The
+temporal heads use the best-validation Baseline 2.5 checkpoint as a frozen
+encoder. The complete split metrics, predictions, checkpoints, and inference
+timings are stored under `results/final/cnn_lstm/Hindustani/` and
+`results/final/cnn_tcn/Hindustani/`. The combined comparison table is
+`results/final/temporal_comparison_Hindustani.csv`.
+
+The 60-second attention-pooling pilot achieved `0.216 / 0.250 / 0.517`
+(Macro-F1 / Top-1 / Top-3) at the recording level. Its training and validation
+Macro-F1 values were `0.828` and `0.393`, respectively. The attention model has
+49,501 total parameters and 11,935 trainable parameters. This is currently a
+pilot result; the other durations have not yet been run for attention pooling.
+
 Run the 60-second pilots:
 
 ```bash
@@ -807,6 +832,16 @@ Run the 60-second pilots:
   --checkpoint-dir checkpoints/cnn_tcn/Hindustani \
   --device auto \
   --seed 271
+
+./.venv/bin/python -m src.train_temporal_heads \
+  --model attention \
+  --durations 60 \
+  --input-dir data/processed/Hindustani_multi_segment_v1 \
+  --encoder-checkpoint-dir checkpoints/baseline_2_5/Hindustani \
+  --output-dir results/final/cnn_attention/Hindustani \
+  --checkpoint-dir checkpoints/cnn_attention/Hindustani \
+  --device auto \
+  --seed 271
 ```
 
 Run shape and frozen-gradient checks with:
@@ -814,6 +849,22 @@ Run shape and frozen-gradient checks with:
 ```bash
 ./.venv/bin/python -m src.train_temporal_heads --self-test
 ```
+
+Export attention weights from the saved 60-second pilot for inspection:
+
+```bash
+./.venv/bin/python -m src.export_attention_weights \
+  --duration 60 \
+  --input-dir data/processed/Hindustani_multi_segment_v1 \
+  --encoder-checkpoint-dir checkpoints/baseline_2_5/Hindustani \
+  --checkpoint checkpoints/cnn_attention/Hindustani/duration_60s.pt \
+  --output-dir results/final/cnn_attention/Hindustani \
+  --device auto \
+  --seed 271
+```
+
+This writes the full attention arrays to `test_attention_weights.npz` and
+the five highest-weighted times for each test window to `attention_top_times.csv`.
 
 Each temporal result directory stores split metrics, segment and recording
 predictions, training history, validation tuning, confusion matrices,

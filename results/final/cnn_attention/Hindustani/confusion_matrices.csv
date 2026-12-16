@@ -1,0 +1,54 @@
+duration_sec,true_raga,predicted_raga,count
+60,Ahira bhairav,Bairāgi,1
+60,Ahira bhairav,Śrī,1
+60,Alahaiyā bilāval,Bhūp,1
+60,Alahaiyā bilāval,Kēdār,1
+60,Bairāgi,Ahira bhairav,1
+60,Bairāgi,Bairāgi,1
+60,Basant,Śuddh sāraṅg,2
+60,Bhairav,Khamāj,1
+60,Bhairav,Kēdār,1
+60,Bhūp,Alahaiyā bilāval,2
+60,Bihāg,Bihāg,1
+60,Bihāg,Hamsadhvāni,1
+60,Bilāsakhānī tōḍī,Ahira bhairav,1
+60,Bilāsakhānī tōḍī,Mālkauns,1
+60,Bāgēśrī,Bāgēśrī,1
+60,Bāgēśrī,Khamāj,1
+60,Darbāri,Basant,1
+60,Darbāri,Khamāj,1
+60,Dēś,Jōg,1
+60,Dēś,Khamāj,1
+60,Gauḍ malhār,Gauḍ malhār,2
+60,Hamsadhvāni,Mārūbihāg,1
+60,Hamsadhvāni,Śuddh sāraṅg,1
+60,Jōg,Alahaiyā bilāval,2
+60,Khamāj,Dēś,1
+60,Khamāj,Khamāj,1
+60,Kēdār,Alahaiyā bilāval,1
+60,Kēdār,Kēdār,1
+60,Lalit,Lalit,1
+60,Lalit,Śuddh sāraṅg,1
+60,Madhukauns,Madhuvanti,2
+60,Madhuvanti,Hamsadhvāni,1
+60,Madhuvanti,Śuddh sāraṅg,1
+60,Miyān malhār,Bihāg,1
+60,Miyān malhār,Gauḍ malhār,1
+60,Mālkauns,Ahira bhairav,1
+60,Mālkauns,Khamāj,1
+60,Mārvā,Mārvā,2
+60,Mārūbihāg,Basant,1
+60,Mārūbihāg,Madhuvanti,1
+60,Puriyā dhanaśrī,Puriyā dhanaśrī,2
+60,Rāgēśrī,Gauḍ malhār,1
+60,Rāgēśrī,Rāgēśrī,1
+60,Tōḍī,Lalit,1
+60,Tōḍī,Mārvā,1
+60,Yaman kalyāṇ,Hamsadhvāni,1
+60,Yaman kalyāṇ,Śuddh sāraṅg,1
+60,Ābhōgī,Khamāj,1
+60,Ābhōgī,Kēdār,1
+60,Śrī,Bairāgi,1
+60,Śrī,Śrī,1
+60,Śuddh sāraṅg,Madhuvanti,1
+60,Śuddh sāraṅg,Śuddh sāraṅg,1

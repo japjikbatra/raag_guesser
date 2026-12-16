@@ -1,0 +1,4 @@
+baseline,corpus,model,duration_sec,split,evaluation_unit,n_segments,n_recordings,macro_f1,macro_precision,macro_recall,top1_accuracy,top3_accuracy
+cnn_attention,Hindustani,cnn_attention,60,train,recording,709,179,0.8281710686973844,0.8588766788766787,0.8277777777777777,0.8268156424581006,0.9553072625698324
+cnn_attention,Hindustani,cnn_attention,60,validation,recording,237,60,0.39277777777777784,0.36111111111111105,0.4666666666666667,0.4666666666666667,0.6666666666666666
+cnn_attention,Hindustani,cnn_attention,60,test,recording,1378,60,0.21592592592592594,0.21785714285714286,0.25,0.25,0.5166666666666667
