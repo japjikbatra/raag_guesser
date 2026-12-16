@@ -98,7 +98,7 @@ The project uses the following naming scheme:
 | Role | Runs |
 |---|---|
 | Baselines | Baseline 1, Baseline 1.1, Baseline 2, Baseline 2.1, Baseline 2.2 |
-| CNN regularization and multi-window experiments | Experiments 2.3, 2.4, and 2.5 |
+| CNN regularization and multi-window experiments | Dropout/patience checks and the multi-window CNN |
 | Temporal-model experiments | `cnn_attention`, `cnn_lstm`, `cnn_tcn`, and `direct_lstm` |
 | Pitch-event experiments | `ngram_v1`, `ngram_v1_excerpt`, `ngram_v2_min_df2`, `ngram_v3_stronger_reg`, and `ngram_v4_bigrams` |
 
@@ -126,7 +126,7 @@ appear in more than one split.
 
 For Baselines 1–2.2, each recording receives one deterministic
 maximum-context anchor. The 15-, 30-, 60-, and 120-second examples are nested
-excerpts from that same anchor. Experiment 2.5 is the multi-segment extension:
+excerpts from that same anchor. The multi-window CNN is the multi-segment extension:
 it creates non-overlapping windows throughout each recording. All windows from
 one recording remain in the same split.
 
@@ -638,7 +638,7 @@ For a staged run, execute 15/30 first and then execute 60/120 with
 The consolidated train/validation/test table is
 `results/final/baseline_2_2_metrics_by_split.csv`.
 
-## Experiment 2.3: dropout 0.4, patience 1
+## CNN regularization: dropout 0.4, patience 1
 
 This Hindustani-only regularization experiment keeps Baseline 2.2 unchanged
 except for dropout `0.4` and early-stopping patience `1`.
@@ -667,9 +667,9 @@ except for dropout `0.4` and early-stopping patience `1`.
 
 Results are under `results/final/dropout_04_patience_1/Hindustani/`.
 
-## Experiment 2.4: dropout 0.4, patience 3
+## CNN regularization: dropout 0.4, patience 3
 
-This repeats Experiment 2.3 with patience increased to `3`. All data, model,
+This repeats the previous regularization check with patience increased to `3`. All data, model,
 seed, and tuning settings are otherwise unchanged.
 
 ```bash
@@ -700,9 +700,9 @@ These are regularization checks, not replacements for the original Baseline
 2.2. The complete train/validation/test tables and selected settings are in
 each result directory.
 
-## Experiment 2.5: multi-segment 2D CNN
+## Multi-window CNN
 
-Experiment 2.5 uses the same 120-bin tonic-relative chromagram representation,
+The multi-window CNN uses the same 120-bin tonic-relative chromagram representation,
 but creates non-overlapping windows throughout every recording instead of one
 anchor window. Each window is a separate training example with its source
 recording's rāga label. Recording splits are created first, so windows from one
@@ -719,7 +719,7 @@ The model is the same small 2D CNN used in Baseline 2.2. It uses dropout
 epochs, early-stopping patience `5`, and validation selection over two
 learning-rate / weight-decay settings. The seed is `271`.
 
-The original Experiment 2.5 protocol selects the configuration and epoch using
+The original multi-window protocol selects the configuration and epoch using
 validation recordings, refits on train plus validation, and then evaluates
 the test set once. The saved primary checkpoint is still the state with the
 highest validation recording-level Macro-F1, with Top-1 and Top-3 as
@@ -740,7 +740,7 @@ Prepare the multi-segment caches:
   --full
 ```
 
-Run Experiment 2.5:
+Run the multi-window CNN:
 
 ```bash
 ./.venv/bin/python -m src.train_multi_segment_cnn \
@@ -774,7 +774,7 @@ hardware. Checkpoints are local ignored `.pt` files under `checkpoints/` and
 contain the model, optimizer state, selected epoch, validation score, class
 mapping, model/feature configuration, normalization statistics, and split path.
 
-### Hindustani Experiment 2.5 results
+### Hindustani multi-window CNN results
 
 | Context | Test Macro-F1 | Test Top-1 | Test Top-3 |
 |---|---:|---:|---:|
@@ -786,7 +786,7 @@ mapping, model/feature configuration, normalization statistics, and split path.
 The complete train/validation/test metrics and inference timings are in
 `results/final/multi_segment_cnn/Hindustani/`.
 
-### Carnatic Experiment 2.5 results
+### Carnatic multi-window CNN results
 
 | Context | Test Macro-F1 | Test Top-1 | Test Top-3 |
 |---|---:|---:|---:|
@@ -800,7 +800,7 @@ The complete train/validation/test metrics and inference timings are in
 
 ## Temporal-model experiments
 
-These experiments use Hindustani Experiment 2.5 `model_state_dict` checkpoints
+These experiments use Hindustani multi-window CNN `model_state_dict` checkpoints
 as frozen CNN encoders. The temporal head receives the encoder feature map
 after pitch-only pooling from 120 to 12 bins and projection from 384 to 64
 features per timestep. The LSTM and TCN use the same windows, recording split,
@@ -812,15 +812,15 @@ aggregation. No new audio features are extracted.
 These are recording-level test results. Each entry is
 `Macro-F1 / Top-1 / Top-3`:
 
-| Duration | CNN Experiment 2.5 | CNN-LSTM | CNN-TCN |
+| Duration | Multi-window CNN | CNN-LSTM | CNN-TCN |
 |---|---:|---:|---:|
 | 15 s | **0.517 / 0.550 / 0.817** | 0.061 / 0.083 / 0.350 | 0.162 / 0.183 / 0.467 |
 | 30 s | **0.628 / 0.633 / 0.817** | 0.116 / 0.150 / 0.333 | 0.249 / 0.267 / 0.500 |
 | 60 s | **0.569 / 0.617 / 0.817** | 0.306 / 0.350 / 0.500 | 0.255 / 0.300 / 0.533 |
 | 120 s | **0.617 / 0.650 / 0.833** | 0.127 / 0.183 / 0.533 | 0.277 / 0.283 / 0.517 |
 
-The Experiment 2.5 values follow its reported refit evaluation protocol. The
-temporal heads use the best-validation Experiment 2.5 checkpoint as a frozen
+The multi-window CNN values follow its reported refit evaluation protocol. The
+temporal heads use the best-validation multi-window CNN checkpoint as a frozen
 encoder. The complete split metrics, predictions, checkpoints, and inference
 timings are stored under `results/final/cnn_lstm/Hindustani/` and
 `results/final/cnn_tcn/Hindustani/`. The combined comparison table is
@@ -1100,3 +1100,37 @@ bigram experiment uses fixed `C=10`.
 Use the analogous `Carnatic` corpus and paths for the replication runs. The
 result directories contain split metrics, tuning tables, confusion matrices,
 per-window predictions, and local ignored checkpoints.
+
+## Error analysis and robustness
+
+The main qualitative error analysis uses the saved multi-window CNN predictions.
+It produces per-rāga metrics, top confusion pairs, incorrect examples with
+recording/window IDs and Top-3 predictions, model-comparison metrics, and
+representative error chromagrams. It does not retrain a model.
+
+```bash
+./.venv/bin/python -m src.error_analysis --corpus Hindustani
+./.venv/bin/python -m src.error_analysis --corpus Carnatic
+```
+
+Outputs are written under `results/final/error_analysis/{corpus}/`. The
+Hindustani multi-window run has individual prediction files and therefore
+supports example-level error analysis. The current Carnatic multi-window
+directory contains aggregate metrics but no individual prediction file, so the
+Carnatic command records that limitation rather than inventing examples.
+
+The fast robustness test uses the saved Hindustani multi-window CNN checkpoint.
+It evaluates the same four windows from ten held-out test recordings before and
+after adding 10 dB Gaussian noise to the raw audio in memory. The noisy audio
+is not saved and the model is not retrained. It also applies the Hindustani
+model to a small Carnatic sample as a domain-shift diagnostic; because the
+output classes differ, that diagnostic reports confidence and entropy rather
+than accuracy.
+
+```bash
+./.venv/bin/python -m src.robustness_test
+```
+
+Outputs are written under `results/final/robustness/`. The run configuration
+records the checkpoint, state source, duration, SNR, recording limit, window
+limit, and seed.

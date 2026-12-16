@@ -1,0 +1,20 @@
+{
+  "corpus": "Carnatic",
+  "model": "multi_window_cnn",
+  "model_predictions_dir": "results/final/multi_segment_cnn",
+  "comparison_models": [
+    "baseline_1_1",
+    "multi_window_cnn",
+    "ngram_min_df2",
+    "ngram_v1"
+  ],
+  "prediction_availability": {
+    "recording_predictions": false,
+    "window_predictions": false
+  },
+  "outputs": [
+    "availability.txt",
+    "model_comparison_test_metrics.csv",
+    "run_config.json"
+  ]
+}

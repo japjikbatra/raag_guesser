@@ -1,0 +1,13 @@
+{
+  "checkpoint": "/Users/japjikaurbatra/Desktop/CS271/raag_guesser/checkpoints/multi_segment_cnn/Hindustani/duration_60s.pt",
+  "state_source": "reported",
+  "source_corpus": "Hindustani",
+  "target_corpus": "Carnatic",
+  "duration_sec": 60,
+  "snr_db": 10.0,
+  "max_recordings": 10,
+  "windows_per_recording": 4,
+  "seed": 271,
+  "same_domain_note": "Raw audio is decoded in memory, noise is added, and features are re-extracted; noisy audio is not saved.",
+  "cross_domain_note": "The source model is forced to predict its own label vocabulary on the target corpus; confidence and entropy are reported, not accuracy."
+}

@@ -1,0 +1,32 @@
+{
+  "corpus": "Hindustani",
+  "model": "multi_window_cnn",
+  "model_predictions_dir": "results/final/multi_segment_cnn",
+  "comparison_models": [
+    "baseline_1_1",
+    "cnn_attention",
+    "cnn_lstm",
+    "cnn_tcn",
+    "direct_lstm",
+    "dropout_04_patience_1",
+    "dropout_04_patience_3",
+    "multi_window_cnn",
+    "ngram_min_df2",
+    "ngram_v1"
+  ],
+  "prediction_availability": {
+    "recording_predictions": true,
+    "window_predictions": true
+  },
+  "outputs": [
+    "confusion_matrices.png",
+    "error_cases.csv",
+    "model_comparison_test_metrics.csv",
+    "per_raga_metrics.csv",
+    "recording_predictions_with_diagnostics.csv",
+    "representative_error_chromagrams.png",
+    "run_config.json",
+    "top_confusions.csv",
+    "window_error_cases.csv"
+  ]
+}

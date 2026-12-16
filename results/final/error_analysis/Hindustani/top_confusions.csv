@@ -1,0 +1,188 @@
+duration_sec,true_raga,predicted_raga,count,is_error
+15,Bhairav,Bhairav,2,False
+15,Bhūp,Mārūbihāg,2,True
+15,Bāgēśrī,Bāgēśrī,2,False
+15,Gauḍ malhār,Gauḍ malhār,2,False
+15,Hamsadhvāni,Mārūbihāg,2,True
+15,Khamāj,Khamāj,2,False
+15,Madhukauns,Madhukauns,2,False
+15,Madhuvanti,Madhuvanti,2,False
+15,Mālkauns,Mālkauns,2,False
+15,Mārūbihāg,Mārūbihāg,2,False
+15,Tōḍī,Tōḍī,2,False
+15,Śrī,Śrī,2,False
+15,Ahira bhairav,Bāgēśrī,1,True
+15,Ahira bhairav,Śrī,1,True
+15,Alahaiyā bilāval,Gauḍ malhār,1,True
+15,Alahaiyā bilāval,Mārūbihāg,1,True
+15,Bairāgi,Bairāgi,1,False
+15,Bairāgi,Bāgēśrī,1,True
+15,Basant,Lalit,1,True
+15,Basant,Mārūbihāg,1,True
+15,Bihāg,Miyān malhār,1,True
+15,Bihāg,Mārūbihāg,1,True
+15,Bilāsakhānī tōḍī,Bilāsakhānī tōḍī,1,False
+15,Bilāsakhānī tōḍī,Tōḍī,1,True
+15,Darbāri,Darbāri,1,False
+15,Darbāri,Mālkauns,1,True
+15,Dēś,Dēś,1,False
+15,Dēś,Miyān malhār,1,True
+15,Jōg,Hamsadhvāni,1,True
+15,Jōg,Jōg,1,False
+15,Kēdār,Gauḍ malhār,1,True
+15,Kēdār,Kēdār,1,False
+15,Lalit,Lalit,1,False
+15,Lalit,Śrī,1,True
+15,Miyān malhār,Darbāri,1,True
+15,Miyān malhār,Miyān malhār,1,False
+15,Mārvā,Mārvā,1,False
+15,Mārvā,Śrī,1,True
+15,Puriyā dhanaśrī,Puriyā dhanaśrī,1,False
+15,Puriyā dhanaśrī,Tōḍī,1,True
+15,Rāgēśrī,Bāgēśrī,1,True
+15,Rāgēśrī,Rāgēśrī,1,False
+15,Yaman kalyāṇ,Mārūbihāg,1,True
+15,Yaman kalyāṇ,Yaman kalyāṇ,1,False
+15,Ābhōgī,Miyān malhār,1,True
+15,Ābhōgī,Ābhōgī,1,False
+15,Śuddh sāraṅg,Mārūbihāg,1,True
+15,Śuddh sāraṅg,Śrī,1,True
+30,Ahira bhairav,Ahira bhairav,2,False
+30,Bhairav,Bhairav,2,False
+30,Bhūp,Bhūp,2,False
+30,Bāgēśrī,Bāgēśrī,2,False
+30,Hamsadhvāni,Mārūbihāg,2,True
+30,Khamāj,Khamāj,2,False
+30,Madhukauns,Madhukauns,2,False
+30,Madhuvanti,Madhuvanti,2,False
+30,Mālkauns,Mālkauns,2,False
+30,Mārvā,Mārvā,2,False
+30,Tōḍī,Tōḍī,2,False
+30,Śrī,Śrī,2,False
+30,Śuddh sāraṅg,Miyān malhār,2,True
+30,Alahaiyā bilāval,Khamāj,1,True
+30,Alahaiyā bilāval,Miyān malhār,1,True
+30,Bairāgi,Bairāgi,1,False
+30,Bairāgi,Bāgēśrī,1,True
+30,Basant,Basant,1,False
+30,Basant,Lalit,1,True
+30,Bihāg,Bihāg,1,False
+30,Bihāg,Khamāj,1,True
+30,Bilāsakhānī tōḍī,Bilāsakhānī tōḍī,1,False
+30,Bilāsakhānī tōḍī,Tōḍī,1,True
+30,Darbāri,Darbāri,1,False
+30,Darbāri,Mālkauns,1,True
+30,Dēś,Dēś,1,False
+30,Dēś,Miyān malhār,1,True
+30,Gauḍ malhār,Bhairav,1,True
+30,Gauḍ malhār,Gauḍ malhār,1,False
+30,Jōg,Darbāri,1,True
+30,Jōg,Jōg,1,False
+30,Kēdār,Kēdār,1,False
+30,Kēdār,Miyān malhār,1,True
+30,Lalit,Lalit,1,False
+30,Lalit,Śrī,1,True
+30,Miyān malhār,Darbāri,1,True
+30,Miyān malhār,Miyān malhār,1,False
+30,Mārūbihāg,Miyān malhār,1,True
+30,Mārūbihāg,Mārūbihāg,1,False
+30,Puriyā dhanaśrī,Puriyā dhanaśrī,1,False
+30,Puriyā dhanaśrī,Tōḍī,1,True
+30,Rāgēśrī,Bāgēśrī,1,True
+30,Rāgēśrī,Rāgēśrī,1,False
+30,Yaman kalyāṇ,Mārūbihāg,1,True
+30,Yaman kalyāṇ,Yaman kalyāṇ,1,False
+30,Ābhōgī,Miyān malhār,1,True
+30,Ābhōgī,Ābhōgī,1,False
+60,Ahira bhairav,Ahira bhairav,2,False
+60,Bhairav,Bhairav,2,False
+60,Bāgēśrī,Bāgēśrī,2,False
+60,Gauḍ malhār,Gauḍ malhār,2,False
+60,Lalit,Lalit,2,False
+60,Madhukauns,Madhukauns,2,False
+60,Madhuvanti,Madhuvanti,2,False
+60,Mālkauns,Mālkauns,2,False
+60,Mārvā,Mārvā,2,False
+60,Mārūbihāg,Mārūbihāg,2,False
+60,Puriyā dhanaśrī,Puriyā dhanaśrī,2,False
+60,Tōḍī,Tōḍī,2,False
+60,Yaman kalyāṇ,Yaman kalyāṇ,2,False
+60,Śrī,Śrī,2,False
+60,Alahaiyā bilāval,Gauḍ malhār,1,True
+60,Alahaiyā bilāval,Yaman kalyāṇ,1,True
+60,Bairāgi,Bairāgi,1,False
+60,Bairāgi,Bāgēśrī,1,True
+60,Basant,Lalit,1,True
+60,Basant,Yaman kalyāṇ,1,True
+60,Bhūp,Bhūp,1,False
+60,Bhūp,Yaman kalyāṇ,1,True
+60,Bihāg,Bihāg,1,False
+60,Bihāg,Dēś,1,True
+60,Bilāsakhānī tōḍī,Bilāsakhānī tōḍī,1,False
+60,Bilāsakhānī tōḍī,Tōḍī,1,True
+60,Darbāri,Mālkauns,1,True
+60,Darbāri,Tōḍī,1,True
+60,Dēś,Miyān malhār,1,True
+60,Dēś,Rāgēśrī,1,True
+60,Hamsadhvāni,Mārūbihāg,1,True
+60,Hamsadhvāni,Yaman kalyāṇ,1,True
+60,Jōg,Jōg,1,False
+60,Jōg,Lalit,1,True
+60,Khamāj,Dēś,1,True
+60,Khamāj,Khamāj,1,False
+60,Kēdār,Gauḍ malhār,1,True
+60,Kēdār,Kēdār,1,False
+60,Miyān malhār,Darbāri,1,True
+60,Miyān malhār,Gauḍ malhār,1,True
+60,Rāgēśrī,Bāgēśrī,1,True
+60,Rāgēśrī,Rāgēśrī,1,False
+60,Ābhōgī,Bāgēśrī,1,True
+60,Ābhōgī,Ābhōgī,1,False
+60,Śuddh sāraṅg,Mārūbihāg,1,True
+60,Śuddh sāraṅg,Śrī,1,True
+120,Ahira bhairav,Ahira bhairav,2,False
+120,Alahaiyā bilāval,Alahaiyā bilāval,2,False
+120,Bhairav,Khamāj,2,True
+120,Bihāg,Bihāg,2,False
+120,Bāgēśrī,Bāgēśrī,2,False
+120,Gauḍ malhār,Gauḍ malhār,2,False
+120,Khamāj,Khamāj,2,False
+120,Lalit,Lalit,2,False
+120,Madhukauns,Madhukauns,2,False
+120,Madhuvanti,Madhuvanti,2,False
+120,Mālkauns,Mālkauns,2,False
+120,Puriyā dhanaśrī,Puriyā dhanaśrī,2,False
+120,Tōḍī,Tōḍī,2,False
+120,Śrī,Śrī,2,False
+120,Bairāgi,Ahira bhairav,1,True
+120,Bairāgi,Bairāgi,1,False
+120,Basant,Lalit,1,True
+120,Basant,Madhuvanti,1,True
+120,Bhūp,Alahaiyā bilāval,1,True
+120,Bhūp,Bhūp,1,False
+120,Bilāsakhānī tōḍī,Bilāsakhānī tōḍī,1,False
+120,Bilāsakhānī tōḍī,Tōḍī,1,True
+120,Darbāri,Darbāri,1,False
+120,Darbāri,Mālkauns,1,True
+120,Dēś,Khamāj,1,True
+120,Dēś,Rāgēśrī,1,True
+120,Hamsadhvāni,Alahaiyā bilāval,1,True
+120,Hamsadhvāni,Hamsadhvāni,1,False
+120,Jōg,Darbāri,1,True
+120,Jōg,Jōg,1,False
+120,Kēdār,Darbāri,1,True
+120,Kēdār,Kēdār,1,False
+120,Miyān malhār,Darbāri,1,True
+120,Miyān malhār,Miyān malhār,1,False
+120,Mārvā,Mārvā,1,False
+120,Mārvā,Rāgēśrī,1,True
+120,Mārūbihāg,Miyān malhār,1,True
+120,Mārūbihāg,Mārūbihāg,1,False
+120,Rāgēśrī,Bāgēśrī,1,True
+120,Rāgēśrī,Rāgēśrī,1,False
+120,Yaman kalyāṇ,Bihāg,1,True
+120,Yaman kalyāṇ,Yaman kalyāṇ,1,False
+120,Ābhōgī,Khamāj,1,True
+120,Ābhōgī,Ābhōgī,1,False
+120,Śuddh sāraṅg,Darbāri,1,True
+120,Śuddh sāraṅg,Miyān malhār,1,True

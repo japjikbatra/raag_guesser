@@ -1,0 +1,5 @@
+corpus,duration_sec,condition,evaluation_unit,n_windows,n_recordings,macro_f1,top1_accuracy
+Hindustani,60,clean,window,40,10,0.46593406593406594,0.65
+Hindustani,60,noisy,window,40,10,0.11152339723768294,0.275
+Hindustani,60,clean,recording,40,10,0.5,0.6
+Hindustani,60,noisy,recording,40,10,0.1575757575757576,0.3
