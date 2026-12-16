@@ -1,0 +1,39 @@
+{
+  "model": "lstm",
+  "corpus": "Hindustani",
+  "input_dir": "data/processed/Hindustani_multi_segment_v1",
+  "output_dir": "results/final/cnn_lstm/Hindustani",
+  "checkpoint_dir": "checkpoints/cnn_lstm/Hindustani",
+  "encoder_checkpoint_dir": "checkpoints/baseline_2_5/Hindustani",
+  "encoder_state_source": "model_state_dict (best validation CNN state)",
+  "encoder_frozen": true,
+  "selection_policy": "four representative windows per recording for validation tuning; all windows for test evaluation and recording aggregation",
+  "segments_per_recording_per_epoch": 4,
+  "batch_size": 32,
+  "seed": 271,
+  "device": "cpu",
+  "hardware": {
+    "platform": "macOS-15.5-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.12.7",
+    "torch": "2.15.0"
+  },
+  "durations_sec": [
+    15,
+    30,
+    60,
+    120
+  ],
+  "outputs": [
+    "baseline_summary.csv",
+    "metrics_by_split.csv",
+    "segment_metrics_by_split.csv",
+    "training_history.csv",
+    "validation_tuning.csv",
+    "confusion_matrices.csv",
+    "confusion_matrix_lstm.png",
+    "per_raga_recall.csv",
+    "test_predictions.csv",
+    "test_recording_predictions.csv"
+  ]
+}

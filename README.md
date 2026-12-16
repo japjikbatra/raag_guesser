@@ -776,6 +776,49 @@ The complete train/validation/test metrics and inference timings are in
 The complete train/validation/test metrics and inference timings are in
 `results/final/baseline_2_5/Carnatic/`.
 
+## Frozen-CNN temporal extensions
+
+These experiments use Hindustani Baseline 2.5 `model_state_dict` checkpoints
+as frozen CNN encoders. The temporal head receives the encoder feature map
+after pitch-only pooling from 120 to 12 bins and projection from 384 to 64
+features per timestep. The LSTM and TCN use the same windows, recording split,
+seed, optimizer candidates, validation selection, and recording-level
+aggregation. No new audio features are extracted.
+
+Run the 60-second pilots:
+
+```bash
+./.venv/bin/python -m src.train_temporal_heads \
+  --model lstm \
+  --durations 60 \
+  --input-dir data/processed/Hindustani_multi_segment_v1 \
+  --encoder-checkpoint-dir checkpoints/baseline_2_5/Hindustani \
+  --output-dir results/final/cnn_lstm/Hindustani \
+  --checkpoint-dir checkpoints/cnn_lstm/Hindustani \
+  --device auto \
+  --seed 271
+
+./.venv/bin/python -m src.train_temporal_heads \
+  --model tcn \
+  --durations 60 \
+  --input-dir data/processed/Hindustani_multi_segment_v1 \
+  --encoder-checkpoint-dir checkpoints/baseline_2_5/Hindustani \
+  --output-dir results/final/cnn_tcn/Hindustani \
+  --checkpoint-dir checkpoints/cnn_tcn/Hindustani \
+  --device auto \
+  --seed 271
+```
+
+Run shape and frozen-gradient checks with:
+
+```bash
+./.venv/bin/python -m src.train_temporal_heads --self-test
+```
+
+Each temporal result directory stores split metrics, segment and recording
+predictions, training history, validation tuning, confusion matrices,
+per-rāga recall, parameter counts, inference runtime, and run configuration.
+
 ## N-gram baseline
 
 This experiment represents each excerpt as contiguous tonic-relative pitch-event

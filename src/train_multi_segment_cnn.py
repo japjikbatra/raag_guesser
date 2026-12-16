@@ -312,14 +312,17 @@ def train_epoch(
     loader: DataLoader,
     optimizer: torch.optim.Optimizer,
     device: torch.device,
-) -> None:
+) -> float:
     model.train()
     criterion = nn.CrossEntropyLoss()
+    losses: list[float] = []
     for batch_x, batch_y, _ in loader:
         optimizer.zero_grad(set_to_none=True)
         loss = criterion(model(batch_x.to(device)), batch_y.to(device))
         loss.backward()
         optimizer.step()
+        losses.append(float(loss.detach().cpu()))
+    return float(np.mean(losses))
 
 
 def fit_validation(
