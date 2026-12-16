@@ -63,6 +63,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output-dir", type=Path, default=None)
     parser.add_argument("--checkpoint-dir", type=Path, default=None)
     parser.add_argument("--durations", type=int, nargs="+", default=[60])
+    parser.add_argument(
+        "--segments-per-recording-per-epoch",
+        type=int,
+        default=SEGMENTS_PER_RECORDING_PER_EPOCH,
+        help="Number of recording-balanced training draws per recording per epoch.",
+    )
     parser.add_argument("--seed", type=int, default=271)
     parser.add_argument("--device", choices=("auto", "cpu", "mps"), default="auto")
     parser.add_argument("--self-test", action="store_true")
@@ -213,6 +219,7 @@ def make_encoded_loader(
     dataset: EncodedSegmentDataset,
     seed: int,
     balanced: bool,
+    segments_per_recording_per_epoch: int = SEGMENTS_PER_RECORDING_PER_EPOCH,
 ) -> DataLoader:
     generator = torch.Generator().manual_seed(seed)
     indices = np.arange(len(dataset), dtype=np.int64)
@@ -224,7 +231,7 @@ def make_encoded_loader(
         )
         sampler = WeightedRandomSampler(
             torch.as_tensor(weights, dtype=torch.double),
-            num_samples=max(1, len(counts) * SEGMENTS_PER_RECORDING_PER_EPOCH),
+            num_samples=max(1, len(counts) * segments_per_recording_per_epoch),
             replacement=True,
             generator=generator,
         )
@@ -348,6 +355,7 @@ def fit_candidate(
     config: dict[str, float],
     seed: int,
     device: torch.device,
+    segments_per_recording_per_epoch: int = SEGMENTS_PER_RECORDING_PER_EPOCH,
 ) -> tuple[dict[str, Any], dict[str, float], dict[str, float], float, list[dict[str, Any]]]:
     seed_everything(seed)
     optimizer = torch.optim.Adam(
@@ -355,7 +363,12 @@ def fit_candidate(
         lr=float(config["learning_rate"]),
         weight_decay=float(config["weight_decay"]),
     )
-    train_loader = make_encoded_loader(train_data, seed, balanced=True)
+    train_loader = make_encoded_loader(
+        train_data,
+        seed,
+        balanced=True,
+        segments_per_recording_per_epoch=segments_per_recording_per_epoch,
+    )
     train_eval_loader = make_encoded_loader(train_data, seed, balanced=False)
     validation_loader = make_encoded_loader(validation_data, seed, balanced=False)
     best_key: tuple[float, float, float] | None = None
@@ -573,6 +586,8 @@ def run(args: argparse.Namespace) -> None:
         return
     if set(args.durations) - {15, 30, 60, 120}:
         raise ValueError("Supported durations are 15, 30, 60, and 120 seconds")
+    if args.segments_per_recording_per_epoch < 1:
+        raise ValueError("--segments-per-recording-per-epoch must be positive")
     input_dir = args.input_dir or PROJECT_ROOT / "data" / "processed" / "Hindustani_multi_segment_v1"
     encoder_checkpoint_dir = args.encoder_checkpoint_dir or PROJECT_ROOT / "checkpoints" / "baseline_2_5" / "Hindustani"
     output_dir = args.output_dir or PROJECT_ROOT / "results" / "final" / f"cnn_{args.model}" / "Hindustani"
@@ -607,8 +622,16 @@ def run(args: argparse.Namespace) -> None:
         validation_indices = np.flatnonzero(table["split"].eq("validation").to_numpy())
         test_indices = np.flatnonzero(table["split"].eq("test").to_numpy())
         table_recording_ids = table["recording_id"].astype(str).to_numpy()
-        selection_train_indices = representative_indices(train_indices, table_recording_ids)
-        selection_validation_indices = representative_indices(validation_indices, table_recording_ids)
+        selection_train_indices = representative_indices(
+            train_indices,
+            table_recording_ids,
+            max_segments_per_recording=args.segments_per_recording_per_epoch,
+        )
+        selection_validation_indices = representative_indices(
+            validation_indices,
+            table_recording_ids,
+            max_segments_per_recording=args.segments_per_recording_per_epoch,
+        )
         mean = np.asarray(encoder_checkpoint["normalization_mean"], dtype=np.float32)
         std = np.asarray(encoder_checkpoint["normalization_std"], dtype=np.float32)
         raw_dataset = SegmentDataset(table, caches, mean, std, class_to_index, duration)
@@ -635,6 +658,7 @@ def run(args: argparse.Namespace) -> None:
                 candidate,
                 args.seed + duration + candidate_index,
                 device,
+                args.segments_per_recording_per_epoch,
             )
             for row in history:
                 history_rows.append({"duration_sec": duration, "candidate_index": candidate_index, "selected": 0, **row})
@@ -828,7 +852,7 @@ def run(args: argparse.Namespace) -> None:
         "encoder_state_source": "model_state_dict (best validation CNN state)",
         "encoder_frozen": True,
         "selection_policy": "four representative windows per recording for validation tuning; all windows for test evaluation and recording aggregation",
-        "segments_per_recording_per_epoch": SEGMENTS_PER_RECORDING_PER_EPOCH,
+        "segments_per_recording_per_epoch": args.segments_per_recording_per_epoch,
         "batch_size": MULTI_SEGMENT_BATCH_SIZE,
         "seed": args.seed,
         "device": str(device),
