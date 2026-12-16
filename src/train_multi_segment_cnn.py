@@ -10,6 +10,7 @@ long recording does not dominate simply because it yields more windows.
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import logging
 import platform
@@ -67,6 +68,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--dropout", type=float, default=DEFAULT_DROPOUT)
     parser.add_argument("--patience", type=int, default=DEFAULT_PATIENCE)
     parser.add_argument("--baseline-name", default="baseline_2_5")
+    parser.add_argument(
+        "--evaluation-protocol",
+        choices=("refit_train_validation", "validation_checkpoint"),
+        default="refit_train_validation",
+        help="Preserve the original refit protocol or test the best validation checkpoint directly.",
+    )
     parser.add_argument(
         "--checkpoint-dir",
         type=Path,
@@ -223,7 +230,16 @@ def evaluate(
     dataset: SegmentDataset,
     device: torch.device,
     class_count: int,
-) -> tuple[dict[str, float], dict[str, float], np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[
+    dict[str, float],
+    dict[str, float],
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+]:
     model.eval()
     probabilities: list[np.ndarray] = []
     labels: list[np.ndarray] = []
@@ -251,7 +267,44 @@ def evaluate(
     recording_probs = np.stack(aggregated_probs)
     recording_labels = np.asarray(aggregated_labels, dtype=np.int64)
     recording_metrics = metrics_from_probabilities(recording_probs, recording_labels, class_count)
-    return recording_metrics, segment_metrics, recording_probs, recording_labels, np.asarray(aggregated_ids)
+    return (
+        recording_metrics,
+        segment_metrics,
+        recording_probs,
+        recording_labels,
+        np.asarray(aggregated_ids),
+        probs,
+        y_true,
+        row_indices,
+    )
+
+
+def evaluate_loss(
+    model: nn.Module,
+    loader: DataLoader,
+    device: torch.device,
+) -> float:
+    model.eval()
+    criterion = nn.CrossEntropyLoss(reduction="sum")
+    total_loss = 0.0
+    total_examples = 0
+    with torch.no_grad():
+        for batch_x, batch_y, _ in loader:
+            logits = model(batch_x.to(device))
+            total_loss += float(criterion(logits, batch_y.to(device)).cpu())
+            total_examples += int(batch_y.shape[0])
+    return total_loss / max(total_examples, 1)
+
+
+def optimizer_state_on_cpu(state: dict[str, Any]) -> dict[str, Any]:
+    """Make optimizer tensors portable across CPU, MPS, and CUDA."""
+
+    result = copy.deepcopy(state)
+    for values in result.get("state", {}).values():
+        for key, value in list(values.items()):
+            if isinstance(value, torch.Tensor):
+                values[key] = value.detach().cpu()
+    return result
 
 
 def train_epoch(
@@ -279,7 +332,7 @@ def fit_validation(
     device: torch.device,
     dropout: float,
     patience: int,
-) -> tuple[dict[str, Any], dict[str, float], dict[str, float], float]:
+) -> tuple[dict[str, Any], dict[str, float], dict[str, float], float, list[dict[str, Any]]]:
     seed_everything(seed)
     model = SmallChromaCNN2D(class_count, dropout).to(device)
     optimizer = torch.optim.Adam(
@@ -303,15 +356,42 @@ def fit_validation(
         seed,
         balanced=False,
     )
+    train_eval_loader = make_loader(
+        dataset,
+        train_indices,
+        dataset.recording_ids,
+        MULTI_SEGMENT_BATCH_SIZE,
+        seed,
+        balanced=False,
+    )
     best_key: tuple[float, float, float] | None = None
     best_state: dict[str, torch.Tensor] | None = None
+    best_optimizer_state: dict[str, Any] | None = None
     best_epoch = 0
     stale = 0
+    history: list[dict[str, Any]] = []
     start = time.perf_counter()
     for epoch in range(1, MULTI_SEGMENT_MAX_EPOCHS + 1):
-        train_epoch(model, train_loader, optimizer, device)
-        validation_metrics, _, _, _, _ = evaluate(
+        train_loss = train_epoch(model, train_loader, optimizer, device)
+        train_metrics, _, _, _, _, _, _, _ = evaluate(
+            model, train_eval_loader, dataset, device, class_count
+        )
+        validation_metrics, _, _, _, _, _, _, _ = evaluate(
             model, validation_loader, dataset, device, class_count
+        )
+        validation_loss = evaluate_loss(model, validation_loader, device)
+        history.append(
+            {
+                "epoch": epoch,
+                "train_loss": train_loss,
+                "validation_loss": validation_loss,
+                "train_macro_f1": train_metrics["macro_f1"],
+                "validation_macro_f1": validation_metrics["macro_f1"],
+                "train_top1_accuracy": train_metrics["top1_accuracy"],
+                "validation_top1_accuracy": validation_metrics["top1_accuracy"],
+                "train_top3_accuracy": train_metrics["top3_accuracy"],
+                "validation_top3_accuracy": validation_metrics["top3_accuracy"],
+            }
         )
         key = (
             validation_metrics["macro_f1"],
@@ -325,15 +405,22 @@ def fit_validation(
                 name: value.detach().cpu().clone()
                 for name, value in model.state_dict().items()
             }
+            best_optimizer_state = optimizer_state_on_cpu(optimizer.state_dict())
             stale = 0
         else:
             stale += 1
             if stale >= patience:
                 break
-    if best_state is None:
+    if best_state is None or best_optimizer_state is None:
         raise RuntimeError("No validation state was saved")
     model.load_state_dict(best_state)
-    train_eval = evaluate(model, make_loader(dataset, train_indices, dataset.recording_ids, MULTI_SEGMENT_BATCH_SIZE, seed, False), dataset, device, class_count)[0]
+    train_eval = evaluate(
+        model,
+        train_eval_loader,
+        dataset,
+        device,
+        class_count,
+    )[0]
     validation_eval = evaluate(model, validation_loader, dataset, device, class_count)[0]
     elapsed = time.perf_counter() - start
     selected = {
@@ -344,8 +431,10 @@ def fit_validation(
         "patience": patience,
         "best_epoch": best_epoch,
         "state_dict": best_state,
+        "optimizer_state_dict": best_optimizer_state,
+        "validation_macro_f1": float(validation_eval["macro_f1"]),
     }
-    return selected, train_eval, validation_eval, elapsed
+    return selected, train_eval, validation_eval, elapsed, history
 
 
 def train_final(
@@ -378,9 +467,78 @@ def train_final(
 
 def json_config(config: dict[str, Any]) -> str:
     return json.dumps(
-        {key: value for key, value in config.items() if key != "state_dict"},
+        {
+            key: value
+            for key, value in config.items()
+            if key not in {"state_dict", "optimizer_state_dict"}
+        },
         sort_keys=True,
     )
+
+
+def prediction_rows(
+    table: pd.DataFrame,
+    row_indices: np.ndarray,
+    probabilities: np.ndarray,
+    labels: np.ndarray,
+    class_names: list[str],
+) -> list[dict[str, Any]]:
+    ordered = np.argsort(probabilities, axis=1)[:, ::-1][:, :3]
+    rows: list[dict[str, Any]] = []
+    for position, row_index in enumerate(row_indices):
+        source = table.iloc[int(row_index)]
+        top = ordered[position]
+        values = probabilities[position]
+        rows.append(
+            {
+                "segment_id": str(source["segment_id"]),
+                "recording_id": str(source["recording_id"]),
+                "window_index": int(source["segment_index"]),
+                "start_sec": float(source["start_sec"]),
+                "duration_sec": int(source["duration_sec"]),
+                "recording_duration_sec": float(source["recording_duration_sec"]),
+                "true_raga": class_names[int(labels[position])],
+                "predicted_raga": class_names[int(top[0])],
+                "predicted_confidence": float(values[top[0]]),
+                "top1_raga": class_names[int(top[0])],
+                "top1_probability": float(values[top[0]]),
+                "top2_raga": class_names[int(top[1])],
+                "top2_probability": float(values[top[1]]),
+                "top3_raga": class_names[int(top[2])],
+                "top3_probability": float(values[top[2]]),
+            }
+        )
+    return rows
+
+
+def recording_prediction_rows(
+    recording_ids: np.ndarray,
+    probabilities: np.ndarray,
+    labels: np.ndarray,
+    class_names: list[str],
+    duration: int,
+) -> list[dict[str, Any]]:
+    ordered = np.argsort(probabilities, axis=1)[:, ::-1][:, :3]
+    rows: list[dict[str, Any]] = []
+    for position, recording_id in enumerate(recording_ids):
+        top = ordered[position]
+        values = probabilities[position]
+        rows.append(
+            {
+                "recording_id": str(recording_id),
+                "duration_sec": duration,
+                "true_raga": class_names[int(labels[position])],
+                "predicted_raga": class_names[int(top[0])],
+                "predicted_confidence": float(values[top[0]]),
+                "top1_raga": class_names[int(top[0])],
+                "top1_probability": float(values[top[0]]),
+                "top2_raga": class_names[int(top[1])],
+                "top2_probability": float(values[top[1]]),
+                "top3_raga": class_names[int(top[2])],
+                "top3_probability": float(values[top[2]]),
+            }
+        )
+    return rows
 
 
 def run(args: argparse.Namespace) -> None:
@@ -405,8 +563,11 @@ def run(args: argparse.Namespace) -> None:
     recording_metric_rows: list[dict[str, Any]] = []
     segment_metric_rows: list[dict[str, Any]] = []
     tuning_rows: list[dict[str, Any]] = []
+    history_rows: list[dict[str, Any]] = []
     recall_rows: list[dict[str, Any]] = []
     matrix_rows: list[dict[str, Any]] = []
+    test_prediction_rows: list[dict[str, Any]] = []
+    test_recording_prediction_rows: list[dict[str, Any]] = []
     matrices: dict[int, np.ndarray] = {}
 
     for duration in durations:
@@ -420,8 +581,18 @@ def run(args: argparse.Namespace) -> None:
         validation_indices = np.flatnonzero(table["split"].eq("validation").to_numpy())
         test_indices = np.flatnonzero(table["split"].eq("test").to_numpy())
         table_recording_ids = table["recording_id"].astype(str).to_numpy()
-        tuning_train_indices = representative_indices(train_indices, table_recording_ids)
-        tuning_validation_indices = representative_indices(validation_indices, table_recording_ids)
+        if args.evaluation_protocol == "refit_train_validation":
+            selection_train_indices = representative_indices(
+                train_indices,
+                table_recording_ids,
+            )
+            selection_validation_indices = representative_indices(
+                validation_indices,
+                table_recording_ids,
+            )
+        else:
+            selection_train_indices = train_indices
+            selection_validation_indices = validation_indices
         mean, std = training_stats(table, caches, train_indices, duration)
         dataset = SegmentDataset(table, caches, mean, std, class_to_index, duration)
 
@@ -430,16 +601,31 @@ def run(args: argparse.Namespace) -> None:
         selected_validation: dict[str, float] | None = None
         selected_fit_time = 0.0
         for candidate_index, candidate in enumerate(MULTI_SEGMENT_CANDIDATE_CONFIGS):
-            config, train_metrics, validation_metrics, fit_time = fit_validation(
+            (
+                config,
+                train_metrics,
+                validation_metrics,
+                fit_time,
+                history,
+            ) = fit_validation(
                 dataset,
-                tuning_train_indices,
-                tuning_validation_indices,
+                selection_train_indices,
+                selection_validation_indices,
                 len(class_names),
                 candidate,
                 args.seed + duration + candidate_index,
                 device,
                 args.dropout,
                 args.patience,
+            )
+            history_rows.extend(
+                {
+                    "duration_sec": duration,
+                    "candidate_index": candidate_index,
+                    "selected": 0,
+                    **row,
+                }
+                for row in history
             )
             tuning_rows.append(
                 {
@@ -472,23 +658,84 @@ def run(args: argparse.Namespace) -> None:
         for row in tuning_rows:
             if row["duration_sec"] == duration:
                 row["selected"] = int(row["candidate_index"] == selected_config["candidate_index"])
+        for row in history_rows:
+            if row["duration_sec"] == duration:
+                row["selected"] = int(row["candidate_index"] == selected_config["candidate_index"])
 
-        combined_indices = np.concatenate([train_indices, validation_indices])
-        final_model = train_final(
-            dataset,
-            combined_indices,
+        # Keep the original Baseline 2.5 evaluation protocol for the reported
+        # scores. The primary checkpoint below remains the best validation
+        # state for future encoder extraction.
+        validation_model = SmallChromaCNN2D(
             len(class_names),
-            selected_config,
-            args.seed + duration,
-            device,
-        )
+            float(selected_config["dropout"]),
+        ).to(device)
+        validation_model.load_state_dict(selected_config["state_dict"])
+        final_model = validation_model
+        refit_model_state: dict[str, torch.Tensor] | None = None
+        if args.evaluation_protocol == "refit_train_validation":
+            combined_indices = np.concatenate([train_indices, validation_indices])
+            final_model = train_final(
+                dataset,
+                combined_indices,
+                len(class_names),
+                selected_config,
+                args.seed + duration,
+                device,
+            )
+            refit_model_state = {
+                name: value.detach().cpu().clone()
+                for name, value in final_model.state_dict().items()
+            }
         checkpoint_path = checkpoint_dir / f"duration_{duration}s.pt"
+        model_config = {
+            "architecture": "SmallChromaCNN2D",
+            "input_layout": "[batch, time, pitch_bins]",
+            "input_pitch_bins": CHROMA_BINS,
+            "input_frames_per_second": FPS,
+            "num_classes": len(class_names),
+            "class_names": class_names,
+            "dropout": float(selected_config["dropout"]),
+            "encoder": [
+                "CircularPitchConv2d(1, 16, kernel_size=(7, 7))",
+                "BatchNorm2d(16)",
+                "ReLU",
+                "MaxPool2d(kernel_size=(2, 1))",
+                "CircularPitchConv2d(16, 32, kernel_size=(7, 7))",
+                "BatchNorm2d(32)",
+                "ReLU",
+                "MaxPool2d(kernel_size=(2, 1))",
+            ],
+            "feature_map_method": "model.encode(input_tensor)",
+            "feature_map_before_pooling": True,
+            "temporal_pooling": "AdaptiveAvgPool2d((1, 12))",
+            "classifier": "Dropout -> Linear(32 * 12, num_classes)",
+        }
+        feature_config = {
+            "feature_name": "chroma120_5fps",
+            "source": "raw-audio cache with official tonic-relative chroma",
+            "input_cache_key": "chroma120_5fps",
+            "pitch_bins": CHROMA_BINS,
+            "frames_per_second": FPS,
+            "segment_policy": "non-overlapping windows from the beginning; trailing remainder omitted",
+            "transform": "log1p followed by per-bin mean/std normalization",
+            "normalization_fit": "training segments only",
+        }
         torch.save(
             {
+                # Primary and test state: highest validation Macro-F1.
                 "model_state_dict": {
                     name: value.detach().cpu()
-                    for name, value in final_model.state_dict().items()
+                    for name, value in selected_config["state_dict"].items()
                 },
+                "optimizer_state_dict": selected_config["optimizer_state_dict"],
+                "epoch": int(selected_config["best_epoch"]),
+                "validation_macro_f1": float(selected_validation["macro_f1"]),
+                "duration": duration,
+                "seed": args.seed,
+                "class_to_index": class_to_index,
+                "model_config": model_config,
+                "feature_config": feature_config,
+                "split_path": str(input_dir / "segments_manifest.csv"),
                 "architecture": "2d",
                 "class_names": class_names,
                 "duration_sec": duration,
@@ -497,18 +744,51 @@ def run(args: argparse.Namespace) -> None:
                 "normalization_std": std,
                 "selected_config": {
                     key: value for key, value in selected_config.items()
-                    if key != "state_dict"
+                    if key not in {"state_dict", "optimizer_state_dict"}
                 },
-                "seed": args.seed,
+                "training_history": [
+                    row for row in history_rows
+                    if row["duration_sec"] == duration
+                    and row["candidate_index"] == selected_config["candidate_index"]
+                ],
+                "evaluation_protocol": args.evaluation_protocol,
+                "test_refit_model_state_dict": refit_model_state,
             },
             checkpoint_path,
         )
         test_loader = make_loader(dataset, test_indices, dataset.recording_ids, MULTI_SEGMENT_BATCH_SIZE, args.seed, False)
         start = time.perf_counter()
-        test_recording, test_segment, recording_probs, recording_true, recording_ids = evaluate(
+        (
+            test_recording,
+            test_segment,
+            recording_probs,
+            recording_true,
+            recording_ids,
+            segment_probs,
+            segment_true,
+            segment_row_indices,
+        ) = evaluate(
             final_model, test_loader, dataset, device, len(class_names)
         )
         inference_time = time.perf_counter() - start
+        test_prediction_rows.extend(
+            prediction_rows(
+                table,
+                segment_row_indices,
+                segment_probs,
+                segment_true,
+                class_names,
+            )
+        )
+        test_recording_prediction_rows.extend(
+            recording_prediction_rows(
+                recording_ids,
+                recording_probs,
+                recording_true,
+                class_names,
+                duration,
+            )
+        )
         matrix = confusion_matrix(
             recording_true,
             np.argmax(recording_probs, axis=1),
@@ -538,8 +818,8 @@ def run(args: argparse.Namespace) -> None:
 
         train_loader = make_loader(dataset, train_indices, dataset.recording_ids, MULTI_SEGMENT_BATCH_SIZE, args.seed, False)
         validation_loader = make_loader(dataset, validation_indices, dataset.recording_ids, MULTI_SEGMENT_BATCH_SIZE, args.seed, False)
-        train_recording, train_segment, _, _, _ = evaluate(final_model, train_loader, dataset, device, len(class_names))
-        validation_recording, validation_segment, _, _, _ = evaluate(final_model, validation_loader, dataset, device, len(class_names))
+        train_recording, train_segment, _, _, _, _, _, _ = evaluate(final_model, train_loader, dataset, device, len(class_names))
+        validation_recording, validation_segment, _, _, _, _, _, _ = evaluate(final_model, validation_loader, dataset, device, len(class_names))
         for split_name, metrics, segment_metrics, n_segments, n_recordings in (
             ("train", train_recording, train_segment, len(train_indices), table.iloc[train_indices]["recording_id"].nunique()),
             ("validation", validation_recording, validation_segment, len(validation_indices), table.iloc[validation_indices]["recording_id"].nunique()),
@@ -614,8 +894,13 @@ def run(args: argparse.Namespace) -> None:
     pd.DataFrame(recording_metric_rows).to_csv(output_dir / "metrics_by_split.csv", index=False)
     pd.DataFrame(segment_metric_rows).to_csv(output_dir / "segment_metrics_by_split.csv", index=False)
     pd.DataFrame(tuning_rows).to_csv(output_dir / "validation_tuning.csv", index=False)
+    pd.DataFrame(history_rows).to_csv(output_dir / "training_history.csv", index=False)
     pd.DataFrame(recall_rows).to_csv(output_dir / "per_raga_recall.csv", index=False)
     pd.DataFrame(matrix_rows).to_csv(output_dir / "confusion_matrices.csv", index=False)
+    pd.DataFrame(test_prediction_rows).to_csv(output_dir / "test_predictions.csv", index=False)
+    pd.DataFrame(test_recording_prediction_rows).to_csv(
+        output_dir / "test_recording_predictions.csv", index=False
+    )
     plot_confusion(output_dir, matrices, class_names, args.corpus, human_baseline_name(args.baseline_name))
     write_combined_metrics_table(output_dir, args.baseline_name)
     run_config = {
@@ -632,7 +917,10 @@ def run(args: argparse.Namespace) -> None:
         "segments_per_recording_per_epoch": SEGMENTS_PER_RECORDING_PER_EPOCH,
         "batch_size": MULTI_SEGMENT_BATCH_SIZE,
         "evaluation_primary": "recording-level mean probability across segments",
-        "checkpoint_policy": "one local .pt checkpoint per completed duration; checkpoints are ignored by Git",
+        "checkpoint_policy": "one local .pt checkpoint per duration, containing the highest-validation-Macro-F1 model state; checkpoints are ignored by Git",
+        "checkpoint_model_for_test": "model_state_dict is the highest-validation-Macro-F1 state for encoder reuse; reported test predictions follow evaluation_protocol",
+        "evaluation_protocol": args.evaluation_protocol,
+        "validation_selection": "candidate and epoch selected by validation recording-level Macro-F1, with Top-1 and Top-3 tie-breakers",
         "dropout": args.dropout,
         "patience": args.patience,
         "durations_sec": list(durations),
@@ -651,9 +939,12 @@ def run(args: argparse.Namespace) -> None:
             "metrics_by_split.csv",
             "segment_metrics_by_split.csv",
             "validation_tuning.csv",
+            "training_history.csv",
             "per_raga_recall.csv",
             "confusion_matrices.csv",
             "confusion_matrix_cnn.png",
+            "test_predictions.csv",
+            "test_recording_predictions.csv",
         ],
     }
     (output_dir / "run_config.json").write_text(json.dumps(run_config, indent=2) + "\n", encoding="utf-8")
@@ -662,7 +953,11 @@ def run(args: argparse.Namespace) -> None:
         "This run uses non-overlapping windows throughout each recording. "
         "All windows from a recording inherit its recording-level split. "
         "The primary metrics aggregate segment probabilities per recording; "
-        "segment-level metrics are saved separately.\n",
+        "segment-level metrics are saved separately. The primary checkpoint "
+        "state has the highest validation Macro-F1; the reported test tables "
+        "follow the documented evaluation protocol. "
+        "The convolutional encoder can be loaded with `model.encode(x)` before "
+        "the temporal pooling layer.\n",
         encoding="utf-8",
     )
 

@@ -4,6 +4,7 @@
   "architecture": "2d",
   "input_dir": "data/processed/Hindustani_multi_segment_v1",
   "output_dir": "results/final/baseline_2_5/Hindustani",
+  "checkpoint_dir": "checkpoints/baseline_2_5/Hindustani",
   "feature_group": "full-recording non-overlapping 120-bin tonic-relative chroma at 5 fps",
   "window_policy": "non-overlapping windows from the beginning; trailing remainder omitted",
   "recording_split_policy": "all segments inherit the complete recording split",
@@ -11,10 +12,18 @@
   "segments_per_recording_per_epoch": 4,
   "batch_size": 32,
   "evaluation_primary": "recording-level mean probability across segments",
+  "checkpoint_policy": "one local .pt checkpoint per duration, containing the highest-validation-Macro-F1 model state; checkpoints are ignored by Git",
+  "checkpoint_model_for_test": "model_state_dict is the highest-validation-Macro-F1 state for encoder reuse; reported test predictions follow evaluation_protocol",
+  "evaluation_protocol": "refit_train_validation",
+  "validation_selection": "candidate and epoch selected by validation recording-level Macro-F1, with Top-1 and Top-3 tie-breakers",
   "dropout": 0.25,
   "patience": 5,
-  "max_epochs": 10,
-  "durations_sec": [15, 30, 60, 120],
+  "durations_sec": [
+    15,
+    30,
+    60,
+    120
+  ],
   "seed": 271,
   "device": "cpu",
   "hardware": {
@@ -25,16 +34,25 @@
     "torch": "2.15.0"
   },
   "candidate_configs": [
-    {"learning_rate": 0.001, "weight_decay": 0.0001},
-    {"learning_rate": 0.001, "weight_decay": 0.001}
+    {
+      "learning_rate": 0.001,
+      "weight_decay": 0.0001
+    },
+    {
+      "learning_rate": 0.001,
+      "weight_decay": 0.001
+    }
   ],
   "outputs": [
     "baseline_summary.csv",
     "metrics_by_split.csv",
     "segment_metrics_by_split.csv",
     "validation_tuning.csv",
+    "training_history.csv",
     "per_raga_recall.csv",
     "confusion_matrices.csv",
-    "confusion_matrix_cnn.png"
+    "confusion_matrix_cnn.png",
+    "test_predictions.csv",
+    "test_recording_predictions.csv"
   ]
 }

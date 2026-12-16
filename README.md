@@ -697,12 +697,12 @@ The model is the same small 2D CNN used in Baseline 2.2. It uses dropout
 epochs, early-stopping patience `5`, and validation selection over two
 learning-rate / weight-decay settings. The seed is `271`.
 
-For the checkpointed run, the saved model state for each duration has the
+The original Baseline 2.5 protocol selects the configuration and epoch using
+validation recordings, refits on train plus validation, and then evaluates
+the test set once. The saved primary checkpoint is still the state with the
 highest validation recording-level Macro-F1, with Top-1 and Top-3 as
-tie-breakers. To preserve the original Baseline 2.5 results, reported test
-predictions still come from the selected train-plus-validation refit; test
-scores are not used to select the checkpoint. The checkpoint exposes the
-convolutional encoder before temporal pooling through `model.encode(x)`.
+tie-breakers, so it can be reused for encoder extraction. Test scores are not
+used to select the checkpoint.
 
 Prepare the multi-segment caches:
 
@@ -727,6 +727,7 @@ Run Baseline 2.5:
   --output-dir results/final/baseline_2_5/Hindustani \
   --baseline-name baseline_2_5 \
   --checkpoint-dir checkpoints/baseline_2_5/Hindustani \
+  --evaluation-protocol refit_train_validation \
   --durations 15 30 60 120 \
   --device auto \
   --seed 271
@@ -755,8 +756,8 @@ mapping, model/feature configuration, normalization statistics, and split path.
 
 | Context | Test Macro-F1 | Test Top-1 | Test Top-3 |
 |---|---:|---:|---:|
-| 15 s | 0.563 | 0.600 | 0.800 |
-| 30 s | 0.456 | 0.517 | 0.717 |
+| 15 s | 0.517 | 0.550 | 0.817 |
+| 30 s | 0.628 | 0.633 | 0.817 |
 | 60 s | 0.569 | 0.617 | 0.817 |
 | 120 s | 0.617 | 0.650 | 0.833 |
 

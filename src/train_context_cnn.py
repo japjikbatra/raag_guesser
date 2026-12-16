@@ -293,10 +293,17 @@ class SmallChromaCNN2D(nn.Module):
         self.dropout = nn.Dropout(dropout)
         self.classifier = nn.Linear(32 * 12, class_count)
 
-    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
-        values = self.features(inputs.unsqueeze(1))
-        values = self.pool(values).flatten(start_dim=1)
+    def encode(self, inputs: torch.Tensor) -> torch.Tensor:
+        """Return the convolutional feature map before temporal pooling."""
+
+        return self.features(inputs.unsqueeze(1))
+
+    def classify_features(self, feature_map: torch.Tensor) -> torch.Tensor:
+        values = self.pool(feature_map).flatten(start_dim=1)
         return self.classifier(self.dropout(values))
+
+    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
+        return self.classify_features(self.encode(inputs))
 
 
 def make_loader(

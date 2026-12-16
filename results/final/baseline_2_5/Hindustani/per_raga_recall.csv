@@ -4,8 +4,8 @@ duration_sec,raga_name,recall
 15,Bairāgi,0.5
 15,Basant,0.0
 15,Bhairav,1.0
-15,Bhūp,1.0
-15,Bihāg,1.0
+15,Bhūp,0.0
+15,Bihāg,0.0
 15,Bilāsakhānī tōḍī,0.5
 15,Bāgēśrī,1.0
 15,Darbāri,0.5
@@ -21,7 +21,7 @@ duration_sec,raga_name,recall
 15,Miyān malhār,0.5
 15,Mālkauns,1.0
 15,Mārvā,0.5
-15,Mārūbihāg,0.5
+15,Mārūbihāg,1.0
 15,Puriyā dhanaśrī,0.5
 15,Rāgēśrī,0.5
 15,Tōḍī,1.0
@@ -29,17 +29,17 @@ duration_sec,raga_name,recall
 15,Ābhōgī,0.5
 15,Śrī,1.0
 15,Śuddh sāraṅg,0.0
-30,Ahira bhairav,0.0
+30,Ahira bhairav,1.0
 30,Alahaiyā bilāval,0.0
 30,Bairāgi,0.5
-30,Basant,0.0
-30,Bhairav,0.5
-30,Bhūp,0.0
-30,Bihāg,0.0
+30,Basant,0.5
+30,Bhairav,1.0
+30,Bhūp,1.0
+30,Bihāg,0.5
 30,Bilāsakhānī tōḍī,0.5
 30,Bāgēśrī,1.0
 30,Darbāri,0.5
-30,Dēś,0.0
+30,Dēś,0.5
 30,Gauḍ malhār,0.5
 30,Hamsadhvāni,0.0
 30,Jōg,0.5
@@ -50,12 +50,12 @@ duration_sec,raga_name,recall
 30,Madhuvanti,1.0
 30,Miyān malhār,0.5
 30,Mālkauns,1.0
-30,Mārvā,0.5
+30,Mārvā,1.0
 30,Mārūbihāg,0.5
-30,Puriyā dhanaśrī,1.0
+30,Puriyā dhanaśrī,0.5
 30,Rāgēśrī,0.5
 30,Tōḍī,1.0
-30,Yaman kalyāṇ,1.0
+30,Yaman kalyāṇ,0.5
 30,Ābhōgī,0.5
 30,Śrī,1.0
 30,Śuddh sāraṅg,0.0
