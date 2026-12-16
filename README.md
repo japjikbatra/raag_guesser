@@ -693,9 +693,16 @@ The primary metrics are therefore recording-level; segment-level metrics are
 also saved separately.
 
 The model is the same small 2D CNN used in Baseline 2.2. It uses dropout
-`0.25`, Adam, cross-entropy loss, batch size `32`, a maximum of `10` epochs,
-early stopping patience `5`, and validation selection over two learning-rate /
-weight-decay settings. The seed is `271`.
+`0.25`, Adam with cross-entropy loss, batch size `32`, a maximum of `10`
+epochs, early-stopping patience `5`, and validation selection over two
+learning-rate / weight-decay settings. The seed is `271`.
+
+For the checkpointed run, the saved model state for each duration has the
+highest validation recording-level Macro-F1, with Top-1 and Top-3 as
+tie-breakers. To preserve the original Baseline 2.5 results, reported test
+predictions still come from the selected train-plus-validation refit; test
+scores are not used to select the checkpoint. The checkpoint exposes the
+convolutional encoder before temporal pooling through `model.encode(x)`.
 
 Prepare the multi-segment caches:
 
@@ -719,6 +726,7 @@ Run Baseline 2.5:
   --input-dir data/processed/Hindustani_multi_segment_v1 \
   --output-dir results/final/baseline_2_5/Hindustani \
   --baseline-name baseline_2_5 \
+  --checkpoint-dir checkpoints/baseline_2_5/Hindustani \
   --durations 15 30 60 120 \
   --device auto \
   --seed 271
@@ -735,9 +743,13 @@ Run Baseline 2.5:
 
 Each result directory contains `baseline_summary.csv`,
 `metrics_by_split.csv`, `segment_metrics_by_split.csv`,
-`validation_tuning.csv`, `per_raga_recall.csv`,
-`confusion_matrices.csv`, `confusion_matrix_cnn.png`, and `run_config.json`.
-The summary reports test inference runtime on the selected hardware.
+`validation_tuning.csv`, `training_history.csv`, `per_raga_recall.csv`,
+`confusion_matrices.csv`, `confusion_matrix_cnn.png`,
+`test_predictions.csv`, `test_recording_predictions.csv`, and
+`run_config.json`. The summary reports test inference runtime on the selected
+hardware. Checkpoints are local ignored `.pt` files under `checkpoints/` and
+contain the model, optimizer state, selected epoch, validation score, class
+mapping, model/feature configuration, normalization statistics, and split path.
 
 ### Hindustani Baseline 2.5 results
 
@@ -917,3 +929,39 @@ The `min_df=2` primary excerpt-level results are:
 | Carnatic | 120 s | 0.443 | 0.505 | 0.735 | 84,488 |
 
 The combined table is `results/final/ngram_v2_min_df2_metrics_by_split.csv`.
+
+### Latest n-gram comparison runs
+
+These two runs keep the recording-level split and use window-level validation
+selection. The 3-gram regularization experiment tests `C=0.001, 0.1, 10`; the
+bigram experiment uses fixed `C=10`.
+
+```bash
+./.venv/bin/python -m src.train_ngram_baseline \
+  --corpus Hindustani \
+  --input-dir data/processed/Hindustani_ngram_v1 \
+  --output-dir results/final/ngram_v3_stronger_reg/Hindustani \
+  --baseline-name ngram_v3_stronger_reg \
+  --durations 15 30 60 120 \
+  --ngram-size 3 \
+  --min-df 2 \
+  --candidate-c 0.001 0.1 10 \
+  --selection-unit segment \
+  --seed 271
+
+./.venv/bin/python -m src.train_ngram_baseline \
+  --corpus Hindustani \
+  --input-dir data/processed/Hindustani_ngram_v1 \
+  --output-dir results/final/ngram_v4_bigrams/Hindustani \
+  --baseline-name ngram_v4_bigrams \
+  --durations 15 30 60 120 \
+  --ngram-size 2 \
+  --min-df 2 \
+  --candidate-c 10 \
+  --selection-unit segment \
+  --seed 271
+```
+
+Use the analogous `Carnatic` corpus and paths for the replication runs. The
+result directories contain split metrics, tuning tables, confusion matrices,
+per-window predictions, and local ignored checkpoints.
