@@ -1,0 +1,13 @@
+baseline,corpus,model,duration_sec,split,evaluation_unit,n_segments,n_recordings,macro_f1,macro_precision,macro_recall,top1_accuracy,top3_accuracy
+ngram_v4_bigrams,Carnatic,logistic_ngram,15,train,segment,1260,318,0.9950760549674744,0.9951630892255892,0.9950636574074074,0.9952380952380953,0.9992063492063492
+ngram_v4_bigrams,Carnatic,logistic_ngram,15,validation,segment,317,80,1.0,1.0,1.0,1.0,1.0
+ngram_v4_bigrams,Carnatic,logistic_ngram,15,test,segment,318,80,0.38597010381259605,0.40767919580419576,0.40223214285714287,0.4025157232704403,0.6320754716981132
+ngram_v4_bigrams,Carnatic,logistic_ngram,30,train,segment,1270,320,0.99841189775616,0.998435972629521,0.9984375,0.9984251968503937,1.0
+ngram_v4_bigrams,Carnatic,logistic_ngram,30,validation,segment,319,80,1.0,1.0,1.0,1.0,1.0
+ngram_v4_bigrams,Carnatic,logistic_ngram,30,test,segment,320,80,0.48241474340932544,0.5094397432632727,0.49375,0.49375,0.690625
+ngram_v4_bigrams,Carnatic,logistic_ngram,60,train,segment,1122,320,1.0,1.0,1.0,1.0,1.0
+ngram_v4_bigrams,Carnatic,logistic_ngram,60,validation,segment,265,80,1.0,1.0,1.0,1.0,1.0
+ngram_v4_bigrams,Carnatic,logistic_ngram,60,test,segment,286,80,0.4853546977618185,0.5182706876456876,0.49738095238095237,0.4965034965034965,0.7307692307692307
+ngram_v4_bigrams,Carnatic,logistic_ngram,120,train,segment,788,317,0.9981940144478845,0.9990384615384615,0.9974999999999999,0.998730964467005,1.0
+ngram_v4_bigrams,Carnatic,logistic_ngram,120,validation,segment,186,80,1.0,1.0,1.0,1.0,1.0
+ngram_v4_bigrams,Carnatic,logistic_ngram,120,test,segment,196,80,0.40792489350025696,0.43222991469315,0.44473214285714285,0.4642857142857143,0.7040816326530612

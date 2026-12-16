@@ -48,6 +48,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--ngram-size", type=int, default=3)
     parser.add_argument("--min-df", type=int, default=1)
     parser.add_argument(
+        "--candidate-c",
+        type=float,
+        nargs="+",
+        default=list(CANDIDATE_C),
+        help="Candidate logistic-regression C values searched on validation data.",
+    )
+    parser.add_argument(
         "--selection-unit",
         choices=("recording", "segment"),
         default="recording",
@@ -136,6 +143,9 @@ def run(args: argparse.Namespace) -> None:
         raise ValueError("--ngram-size must be positive")
     if args.min_df < 1:
         raise ValueError("--min-df must be positive")
+    candidate_c_values = tuple(args.candidate_c)
+    if not candidate_c_values or any(value <= 0 for value in candidate_c_values):
+        raise ValueError("--candidate-c values must be positive")
     input_dir = args.input_dir or PROJECT_ROOT / "data" / "processed" / f"{args.corpus}_ngram_v1"
     output_dir = args.output_dir or PROJECT_ROOT / "results" / "final" / args.baseline_name / args.corpus
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -184,7 +194,7 @@ def run(args: argparse.Namespace) -> None:
         selected_validation: dict[str, float] | None = None
         selected_train: dict[str, float] | None = None
         selected_fit_time = 0.0
-        for candidate_index, c_value in enumerate(CANDIDATE_C):
+        for candidate_index, c_value in enumerate(candidate_c_values):
             model = LogisticRegression(
                 C=c_value,
                 solver="saga",
@@ -219,7 +229,7 @@ def run(args: argparse.Namespace) -> None:
                 "selected": 0,
             })
             key = (validation_metrics["macro_f1"], validation_metrics["top1_accuracy"], validation_metrics["top3_accuracy"], -candidate_index)
-            if selected_validation is None or key > (selected_validation["macro_f1"], selected_validation["top1_accuracy"], selected_validation["top3_accuracy"], -(CANDIDATE_C.index(selected_c) if selected_c is not None else -1)):
+            if selected_validation is None or key > (selected_validation["macro_f1"], selected_validation["top1_accuracy"], selected_validation["top3_accuracy"], -(candidate_c_values.index(selected_c) if selected_c is not None else -1)):
                 selected_model = model
                 selected_c = c_value
                 selected_validation = validation_metrics
@@ -375,7 +385,7 @@ def run(args: argparse.Namespace) -> None:
         "model": "multinomial logistic regression",
         "loss": "multiclass log-loss",
         "regularization": "L2 through LogisticRegression(C)",
-        "candidate_C": list(CANDIDATE_C),
+        "candidate_C": list(candidate_c_values),
         "ngram_size": args.ngram_size,
         "min_df": args.min_df,
         "selection_unit": args.selection_unit,
