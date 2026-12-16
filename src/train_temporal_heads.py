@@ -1,6 +1,6 @@
 """Train frozen-CNN temporal heads for the Hindustani short-context study.
 
-The CNN encoder is loaded from a Baseline 2.5 best-validation checkpoint and
+The CNN encoder is loaded from a multi-segment CNN best-validation checkpoint and
 remains frozen. This module compares small LSTM, TCN, and attention temporal
 heads without changing the raw-audio preprocessing, window manifest, or
 recording splits.
@@ -589,7 +589,7 @@ def run(args: argparse.Namespace) -> None:
     if args.segments_per_recording_per_epoch < 1:
         raise ValueError("--segments-per-recording-per-epoch must be positive")
     input_dir = args.input_dir or PROJECT_ROOT / "data" / "processed" / "Hindustani_multi_segment_v1"
-    encoder_checkpoint_dir = args.encoder_checkpoint_dir or PROJECT_ROOT / "checkpoints" / "baseline_2_5" / "Hindustani"
+    encoder_checkpoint_dir = args.encoder_checkpoint_dir or PROJECT_ROOT / "checkpoints" / "multi_segment_cnn" / "Hindustani"
     output_dir = args.output_dir or PROJECT_ROOT / "results" / "final" / f"cnn_{args.model}" / "Hindustani"
     checkpoint_dir = args.checkpoint_dir or PROJECT_ROOT / "checkpoints" / f"cnn_{args.model}" / "Hindustani"
     output_dir.mkdir(parents=True, exist_ok=True)

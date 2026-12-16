@@ -55,7 +55,7 @@ def load_model_table(path: Path, model_name: str) -> pd.DataFrame:
 def main() -> None:
     args = parse_args()
     final_dir = PROJECT_ROOT / "results" / "final"
-    baseline = pd.read_csv(final_dir / "baseline_2_5" / "Hindustani" / "baseline_summary.csv")
+    baseline = pd.read_csv(final_dir / "multi_segment_cnn" / "Hindustani" / "baseline_summary.csv")
     baseline["model"] = "cnn2d"
     baseline["total_parameters"] = 37566
     baseline["trainable_parameters"] = 37566

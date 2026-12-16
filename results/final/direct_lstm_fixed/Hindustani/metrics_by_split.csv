@@ -1,0 +1,4 @@
+baseline,corpus,model,duration_sec,split,evaluation_unit,n_segments,n_recordings,macro_f1,macro_precision,macro_recall,top1_accuracy,top3_accuracy
+direct_lstm,Hindustani,direct_lstm,60,train,recording,709,179,0.5144341932577227,0.6357089207089206,0.5277777777777778,0.5251396648044693,0.7821229050279329
+direct_lstm,Hindustani,direct_lstm,60,validation,recording,237,60,0.1706349206349206,0.19277777777777777,0.18333333333333332,0.18333333333333332,0.3
+direct_lstm,Hindustani,direct_lstm,60,test,recording,1378,60,0.07333333333333333,0.06666666666666667,0.08333333333333333,0.08333333333333333,0.21666666666666667

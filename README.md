@@ -91,6 +91,28 @@ That work was preliminary exploration rather than the main reported
 experiment. Older scripts and intermediate outputs remain for context, but the
 reproducible study below uses the versioned context-v2 pipeline.
 
+## Study organization and result names
+
+The project uses the following naming scheme:
+
+| Role | Runs |
+|---|---|
+| Baselines | Baseline 1, Baseline 1.1, Baseline 2, Baseline 2.1, Baseline 2.2 |
+| CNN regularization and multi-window experiments | Experiments 2.3, 2.4, and 2.5 |
+| Temporal-model experiments | `cnn_attention`, `cnn_lstm`, `cnn_tcn`, and `direct_lstm` |
+| Pitch-event experiments | `ngram_v1`, `ngram_v1_excerpt`, `ngram_v2_min_df2`, `ngram_v3_stronger_reg`, and `ngram_v4_bigrams` |
+
+All generated outputs remain under `results/final/` and are documented below;
+the directory names preserve the run identifiers used by the commands. Model
+checkpoints remain local under `checkpoints/` and are ignored by Git.
+
+The output groups are:
+
+- Baselines: `baseline_1/`, `baseline_1_1/`, `baseline_2/`, `baseline_2_1/`, and `baseline_2_2/`.
+- CNN experiments: `dropout_04_patience_1/`, `dropout_04_patience_3/`, and `multi_segment_cnn/`.
+- Temporal experiments: `cnn_attention/`, `cnn_lstm/`, `cnn_tcn/`, and `direct_lstm/`.
+- N-gram experiments: `ngram_v1/`, `ngram_v1_excerpt/`, `ngram_v2_min_df2/`, `ngram_v3_stronger_reg/`, and `ngram_v4_bigrams/`.
+
 ## Dataset and split protocol
 
 The independent unit is the complete recording. Recordings are assigned to
@@ -102,9 +124,9 @@ appear in more than one split.
 | Hindustani | 30 | 300 | 299 | 179 train / 60 validation / 60 test |
 | Carnatic | 40 | 480 | 480 | 320 train / 80 validation / 80 test |
 
-For Baselines 1–2.4, each recording receives one deterministic
+For Baselines 1–2.2, each recording receives one deterministic
 maximum-context anchor. The 15-, 30-, 60-, and 120-second examples are nested
-excerpts from that same anchor. Baseline 2.5 is the multi-segment extension:
+excerpts from that same anchor. Experiment 2.5 is the multi-segment extension:
 it creates non-overlapping windows throughout each recording. All windows from
 one recording remain in the same split.
 
@@ -616,7 +638,7 @@ For a staged run, execute 15/30 first and then execute 60/120 with
 The consolidated train/validation/test table is
 `results/final/baseline_2_2_metrics_by_split.csv`.
 
-## Baseline 2.3: dropout 0.4, patience 1
+## Experiment 2.3: dropout 0.4, patience 1
 
 This Hindustani-only regularization experiment keeps Baseline 2.2 unchanged
 except for dropout `0.4` and early-stopping patience `1`.
@@ -625,8 +647,8 @@ except for dropout `0.4` and early-stopping patience `1`.
 ./.venv/bin/python -m src.train_context_cnn \
   --corpus Hindustani \
   --input-dir data/processed/Hindustani_context_v2 \
-  --output-dir results/final/baseline_2_3/Hindustani \
-  --baseline-name baseline_2_3 \
+  --output-dir results/final/dropout_04_patience_1/Hindustani \
+  --baseline-name dropout_04_patience_1 \
   --architecture 2d \
   --frames-per-second 5 \
   --dropout 0.4 \
@@ -643,19 +665,19 @@ except for dropout `0.4` and early-stopping patience `1`.
 | 60 s | 0.012 | 0.033 | 0.117 |
 | 120 s | 0.010 | 0.033 | 0.150 |
 
-Results are under `results/final/baseline_2_3/Hindustani/`.
+Results are under `results/final/dropout_04_patience_1/Hindustani/`.
 
-## Baseline 2.4: dropout 0.4, patience 3
+## Experiment 2.4: dropout 0.4, patience 3
 
-This repeats Baseline 2.3 with patience increased to `3`. All data, model,
+This repeats Experiment 2.3 with patience increased to `3`. All data, model,
 seed, and tuning settings are otherwise unchanged.
 
 ```bash
 ./.venv/bin/python -m src.train_context_cnn \
   --corpus Hindustani \
   --input-dir data/processed/Hindustani_context_v2 \
-  --output-dir results/final/baseline_2_4/Hindustani \
-  --baseline-name baseline_2_4 \
+  --output-dir results/final/dropout_04_patience_3/Hindustani \
+  --baseline-name dropout_04_patience_3 \
   --architecture 2d \
   --frames-per-second 5 \
   --dropout 0.4 \
@@ -672,15 +694,15 @@ seed, and tuning settings are otherwise unchanged.
 | 60 s | 0.226 | 0.233 | 0.483 |
 | 120 s | 0.010 | 0.033 | 0.150 |
 
-Results are under `results/final/baseline_2_4/Hindustani/`.
+Results are under `results/final/dropout_04_patience_3/Hindustani/`.
 
 These are regularization checks, not replacements for the original Baseline
 2.2. The complete train/validation/test tables and selected settings are in
 each result directory.
 
-## Baseline 2.5: multi-segment 2D CNN
+## Experiment 2.5: multi-segment 2D CNN
 
-Baseline 2.5 uses the same 120-bin tonic-relative chromagram representation,
+Experiment 2.5 uses the same 120-bin tonic-relative chromagram representation,
 but creates non-overlapping windows throughout every recording instead of one
 anchor window. Each window is a separate training example with its source
 recording's rāga label. Recording splits are created first, so windows from one
@@ -697,7 +719,7 @@ The model is the same small 2D CNN used in Baseline 2.2. It uses dropout
 epochs, early-stopping patience `5`, and validation selection over two
 learning-rate / weight-decay settings. The seed is `271`.
 
-The original Baseline 2.5 protocol selects the configuration and epoch using
+The original Experiment 2.5 protocol selects the configuration and epoch using
 validation recordings, refits on train plus validation, and then evaluates
 the test set once. The saved primary checkpoint is still the state with the
 highest validation recording-level Macro-F1, with Top-1 and Top-3 as
@@ -718,15 +740,15 @@ Prepare the multi-segment caches:
   --full
 ```
 
-Run Baseline 2.5:
+Run Experiment 2.5:
 
 ```bash
 ./.venv/bin/python -m src.train_multi_segment_cnn \
   --corpus Hindustani \
   --input-dir data/processed/Hindustani_multi_segment_v1 \
-  --output-dir results/final/baseline_2_5/Hindustani \
-  --baseline-name baseline_2_5 \
-  --checkpoint-dir checkpoints/baseline_2_5/Hindustani \
+  --output-dir results/final/multi_segment_cnn/Hindustani \
+  --baseline-name multi_segment_cnn \
+  --checkpoint-dir checkpoints/multi_segment_cnn/Hindustani \
   --evaluation-protocol refit_train_validation \
   --durations 15 30 60 120 \
   --device auto \
@@ -735,8 +757,8 @@ Run Baseline 2.5:
 ./.venv/bin/python -m src.train_multi_segment_cnn \
   --corpus Carnatic \
   --input-dir data/processed/Carnatic_multi_segment_v1 \
-  --output-dir results/final/baseline_2_5/Carnatic \
-  --baseline-name baseline_2_5 \
+  --output-dir results/final/multi_segment_cnn/Carnatic \
+  --baseline-name multi_segment_cnn \
   --durations 15 30 60 120 \
   --device auto \
   --seed 271
@@ -752,7 +774,7 @@ hardware. Checkpoints are local ignored `.pt` files under `checkpoints/` and
 contain the model, optimizer state, selected epoch, validation score, class
 mapping, model/feature configuration, normalization statistics, and split path.
 
-### Hindustani Baseline 2.5 results
+### Hindustani Experiment 2.5 results
 
 | Context | Test Macro-F1 | Test Top-1 | Test Top-3 |
 |---|---:|---:|---:|
@@ -762,9 +784,9 @@ mapping, model/feature configuration, normalization statistics, and split path.
 | 120 s | 0.617 | 0.650 | 0.833 |
 
 The complete train/validation/test metrics and inference timings are in
-`results/final/baseline_2_5/Hindustani/`.
+`results/final/multi_segment_cnn/Hindustani/`.
 
-### Carnatic Baseline 2.5 results
+### Carnatic Experiment 2.5 results
 
 | Context | Test Macro-F1 | Test Top-1 | Test Top-3 |
 |---|---:|---:|---:|
@@ -774,11 +796,11 @@ The complete train/validation/test metrics and inference timings are in
 | 120 s | 0.362 | 0.425 | 0.650 |
 
 The complete train/validation/test metrics and inference timings are in
-`results/final/baseline_2_5/Carnatic/`.
+`results/final/multi_segment_cnn/Carnatic/`.
 
-## Frozen-CNN temporal extensions
+## Temporal-model experiments
 
-These experiments use Hindustani Baseline 2.5 `model_state_dict` checkpoints
+These experiments use Hindustani Experiment 2.5 `model_state_dict` checkpoints
 as frozen CNN encoders. The temporal head receives the encoder feature map
 after pitch-only pooling from 120 to 12 bins and projection from 384 to 64
 features per timestep. The LSTM and TCN use the same windows, recording split,
@@ -790,15 +812,15 @@ aggregation. No new audio features are extracted.
 These are recording-level test results. Each entry is
 `Macro-F1 / Top-1 / Top-3`:
 
-| Duration | CNN Baseline 2.5 | CNN-LSTM | CNN-TCN |
+| Duration | CNN Experiment 2.5 | CNN-LSTM | CNN-TCN |
 |---|---:|---:|---:|
 | 15 s | **0.517 / 0.550 / 0.817** | 0.061 / 0.083 / 0.350 | 0.162 / 0.183 / 0.467 |
 | 30 s | **0.628 / 0.633 / 0.817** | 0.116 / 0.150 / 0.333 | 0.249 / 0.267 / 0.500 |
 | 60 s | **0.569 / 0.617 / 0.817** | 0.306 / 0.350 / 0.500 | 0.255 / 0.300 / 0.533 |
 | 120 s | **0.617 / 0.650 / 0.833** | 0.127 / 0.183 / 0.533 | 0.277 / 0.283 / 0.517 |
 
-The Baseline 2.5 values follow its reported refit evaluation protocol. The
-temporal heads use the best-validation Baseline 2.5 checkpoint as a frozen
+The Experiment 2.5 values follow its reported refit evaluation protocol. The
+temporal heads use the best-validation Experiment 2.5 checkpoint as a frozen
 encoder. The complete split metrics, predictions, checkpoints, and inference
 timings are stored under `results/final/cnn_lstm/Hindustani/` and
 `results/final/cnn_tcn/Hindustani/`. The combined comparison table is
@@ -817,7 +839,7 @@ Run the 60-second pilots:
   --model lstm \
   --durations 60 \
   --input-dir data/processed/Hindustani_multi_segment_v1 \
-  --encoder-checkpoint-dir checkpoints/baseline_2_5/Hindustani \
+  --encoder-checkpoint-dir checkpoints/multi_segment_cnn/Hindustani \
   --output-dir results/final/cnn_lstm/Hindustani \
   --checkpoint-dir checkpoints/cnn_lstm/Hindustani \
   --device auto \
@@ -827,7 +849,7 @@ Run the 60-second pilots:
   --model tcn \
   --durations 60 \
   --input-dir data/processed/Hindustani_multi_segment_v1 \
-  --encoder-checkpoint-dir checkpoints/baseline_2_5/Hindustani \
+  --encoder-checkpoint-dir checkpoints/multi_segment_cnn/Hindustani \
   --output-dir results/final/cnn_tcn/Hindustani \
   --checkpoint-dir checkpoints/cnn_tcn/Hindustani \
   --device auto \
@@ -837,7 +859,7 @@ Run the 60-second pilots:
   --model attention \
   --durations 60 \
   --input-dir data/processed/Hindustani_multi_segment_v1 \
-  --encoder-checkpoint-dir checkpoints/baseline_2_5/Hindustani \
+  --encoder-checkpoint-dir checkpoints/multi_segment_cnn/Hindustani \
   --output-dir results/final/cnn_attention/Hindustani \
   --checkpoint-dir checkpoints/cnn_attention/Hindustani \
   --device auto \
@@ -856,7 +878,7 @@ Export attention weights from the saved 60-second pilot for inspection:
 ./.venv/bin/python -m src.export_attention_weights \
   --duration 60 \
   --input-dir data/processed/Hindustani_multi_segment_v1 \
-  --encoder-checkpoint-dir checkpoints/baseline_2_5/Hindustani \
+  --encoder-checkpoint-dir checkpoints/multi_segment_cnn/Hindustani \
   --checkpoint checkpoints/cnn_attention/Hindustani/duration_60s.pt \
   --output-dir results/final/cnn_attention/Hindustani \
   --device auto \
@@ -866,11 +888,29 @@ Export attention weights from the saved 60-second pilot for inspection:
 This writes the full attention arrays to `test_attention_weights.npz` and
 the five highest-weighted times for each test window to `attention_top_times.csv`.
 
+Run the direct-LSTM control:
+
+```bash
+./.venv/bin/python -m src.train_direct_lstm \
+  --corpus Hindustani \
+  --durations 60 \
+  --segments-per-recording-per-epoch 4 \
+  --input-dir data/processed/Hindustani_multi_segment_v1 \
+  --output-dir results/final/direct_lstm/Hindustani \
+  --checkpoint-dir checkpoints/direct_lstm/Hindustani \
+  --device auto \
+  --seed 271
+```
+
+The direct-LSTM outputs include the split metrics, predictions,
+training history, confusion matrix, checkpoint, and runtime under
+`results/final/direct_lstm/Hindustani/`.
+
 Each temporal result directory stores split metrics, segment and recording
 predictions, training history, validation tuning, confusion matrices,
 per-rāga recall, parameter counts, inference runtime, and run configuration.
 
-## N-gram baseline
+## N-gram experiments
 
 This experiment represents each excerpt as contiguous tonic-relative pitch-event
 3-grams. The vocabulary and TF-IDF statistics are learned from training

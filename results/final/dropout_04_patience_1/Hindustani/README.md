@@ -1,4 +1,4 @@
-# Hindustani Baseline 2.4 CNN
+# Hindustani dropout 0.4, patience 1 CNN experiment
 
 This result uses a small two-layer 2D CNN with 16 and 32 channels, circular pitch padding, and temporal-only pooling on frame-level raw-audio tonic-relative 120-bin chromagrams. Sequences were mean-pooled to 5 frames per second. Hyperparameters were selected on validation recordings; the selected model was refit on train plus validation before one final test evaluation.
 

@@ -82,7 +82,7 @@ def main() -> None:
     if args.top_k < 1:
         raise ValueError("--top-k must be positive")
     input_dir = args.input_dir or PROJECT_ROOT / "data" / "processed" / "Hindustani_multi_segment_v1"
-    encoder_checkpoint_dir = args.encoder_checkpoint_dir or PROJECT_ROOT / "checkpoints" / "baseline_2_5" / "Hindustani"
+    encoder_checkpoint_dir = args.encoder_checkpoint_dir or PROJECT_ROOT / "checkpoints" / "multi_segment_cnn" / "Hindustani"
     checkpoint_path = args.checkpoint or PROJECT_ROOT / "checkpoints" / "cnn_attention" / "Hindustani" / f"duration_{args.duration}s.pt"
     output_dir = args.output_dir or PROJECT_ROOT / "results" / "final" / "cnn_attention" / "Hindustani"
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -156,7 +156,7 @@ def main() -> None:
                 "duration_sec": args.duration,
                 "checkpoint": str(checkpoint_path),
                 "encoder_checkpoint": str(encoder_checkpoint_path),
-                "encoder_state_source": "Baseline 2.5 model_state_dict",
+                "encoder_state_source": "multi_segment_cnn model_state_dict",
                 "n_test_segments": int(len(row_indices)),
                 "n_attention_steps": int(weights.shape[1]),
                 "device": str(device),

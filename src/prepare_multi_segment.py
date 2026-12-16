@@ -1,6 +1,6 @@
 """Build a full-recording, multi-segment 120-bin chroma cache.
 
-Baseline 2.5 uses non-overlapping windows throughout each recording.  Every
+The multi-segment CNN experiment uses non-overlapping windows throughout each recording.  Every
 window inherits the split of its complete source recording.  One compact
 5-fps chroma cache is stored per recording; the segment manifest stores the
 window offsets instead of creating one file per segment.
@@ -319,7 +319,7 @@ def run(args: argparse.Namespace) -> None:
         )
 
     metadata = {
-        "baseline": "baseline_2_5",
+        "baseline": "multi_segment_cnn",
         "corpus": args.corpus,
         "seed": args.seed,
         "fps": FPS,

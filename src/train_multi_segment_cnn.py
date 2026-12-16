@@ -1,4 +1,4 @@
-"""Train Baseline 2.5 on multiple windows per recording.
+"""Train the multi-segment CNN experiment on multiple windows per recording.
 
 The primary evaluation unit is the complete recording. Segment probabilities
 are averaged within each recording before Macro-F1, accuracy, and Top-3 are
@@ -73,7 +73,7 @@ def parse_args() -> argparse.Namespace:
         default=SEGMENTS_PER_RECORDING_PER_EPOCH,
         help="Number of recording-balanced training draws per recording per epoch.",
     )
-    parser.add_argument("--baseline-name", default="baseline_2_5")
+    parser.add_argument("--baseline-name", default="multi_segment_cnn")
     parser.add_argument(
         "--evaluation-protocol",
         choices=("refit_train_validation", "validation_checkpoint"),
@@ -681,7 +681,7 @@ def run(args: argparse.Namespace) -> None:
             if row["duration_sec"] == duration:
                 row["selected"] = int(row["candidate_index"] == selected_config["candidate_index"])
 
-        # Keep the original Baseline 2.5 evaluation protocol for the reported
+        # Keep the original multi-segment evaluation protocol for the reported
         # scores. The primary checkpoint below remains the best validation
         # state for future encoder extraction.
         validation_model = SmallChromaCNN2D(

@@ -1,9 +1,9 @@
 {
   "corpus": "Hindustani",
-  "baseline_name": "baseline_2_4",
+  "baseline_name": "dropout_04_patience_3",
   "architecture": "2d",
   "input_dir": "data/processed/Hindustani_context_v2",
-  "output_dir": "results/final/baseline_2_4/Hindustani",
+  "output_dir": "results/final/dropout_04_patience_3/Hindustani",
   "feature_group": "frame-level raw-audio tonic-relative chroma120 at 5 fps",
   "model": "a small two-layer 2D CNN with 16 and 32 channels, circular pitch padding, and temporal-only pooling",
   "dropout": 0.4,
@@ -55,7 +55,7 @@
     "per_raga_recall.csv",
     "confusion_matrices.csv",
     "metrics_by_split.csv",
-    "results/final/baseline_2_4_metrics_by_split.csv",
+    "results/final/dropout_04_patience_3_metrics_by_split.csv",
     "confusion_matrix_cnn.png"
   ]
 }

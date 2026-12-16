@@ -1,0 +1,2 @@
+model,corpus,duration_sec,input_features,hidden_size,best_epoch,selected_learning_rate,selected_weight_decay,total_parameters,trainable_parameters,selected_fit_time_sec,inference_time_sec,inference_ms_per_segment,test_macro_f1,test_top1_accuracy,test_top3_accuracy,test_segment_macro_f1,test_segment_top1_accuracy,test_segment_top3_accuracy
+direct_lstm,Hindustani,60,120,64,6,0.001,0.001,49566,49566,22.368677124846727,1.1907109578605741,0.8640863264590523,0.07333333333333333,0.08333333333333333,0.21666666666666667,0.05059603087346752,0.04354136429608128,0.13933236574746008

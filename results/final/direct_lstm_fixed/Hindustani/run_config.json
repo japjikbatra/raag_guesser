@@ -1,0 +1,35 @@
+{
+  "model": "direct_lstm",
+  "corpus": "Hindustani",
+  "input_dir": "data/processed/Hindustani_multi_segment_v1",
+  "output_dir": "results/final/direct_lstm_fixed/Hindustani",
+  "checkpoint_dir": "checkpoints/direct_lstm_fixed/Hindustani",
+  "feature_name": "chroma120_5fps",
+  "window_policy": "non-overlapping windows from the beginning; trailing remainder omitted",
+  "recording_split_policy": "all windows inherit the complete recording split",
+  "selection_policy": "4 representative windows per recording for validation tuning; all windows for test evaluation and recording aggregation",
+  "segments_per_recording_per_epoch": 4,
+  "seed": 271,
+  "device": "cpu",
+  "hardware": {
+    "platform": "macOS-15.5-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.12.7",
+    "torch": "2.15.0"
+  },
+  "durations_sec": [
+    60
+  ],
+  "outputs": [
+    "baseline_summary.csv",
+    "metrics_by_split.csv",
+    "segment_metrics_by_split.csv",
+    "training_history.csv",
+    "validation_tuning.csv",
+    "confusion_matrices.csv",
+    "confusion_matrix_direct_lstm.png",
+    "per_raga_recall.csv",
+    "test_predictions.csv",
+    "test_recording_predictions.csv"
+  ]
+}
