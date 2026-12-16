@@ -1122,10 +1122,7 @@ Carnatic command records that limitation rather than inventing examples.
 The fast robustness test uses the saved Hindustani multi-window CNN checkpoint.
 It evaluates the same four windows from ten held-out test recordings before and
 after adding 10 dB Gaussian noise to the raw audio in memory. The noisy audio
-is not saved and the model is not retrained. It also applies the Hindustani
-model to a small Carnatic sample as a domain-shift diagnostic; because the
-output classes differ, that diagnostic reports confidence and entropy rather
-than accuracy.
+is not saved and the model is not retrained.
 
 ```bash
 ./.venv/bin/python -m src.robustness_test
@@ -1134,3 +1131,41 @@ than accuracy.
 Outputs are written under `results/final/robustness/`. The run configuration
 records the checkpoint, state source, duration, SNR, recording limit, window
 limit, and seed.
+
+### Error-analysis findings
+
+The multi-window CNN's Hindustani recording-level test results were:
+
+| Context | Top-1 | Top-3 |
+|---|---:|---:|
+| 15 s | 0.550 | 0.817 |
+| 30 s | 0.633 | 0.817 |
+| 60 s | 0.617 | 0.817 |
+| 120 s | 0.650 | 0.833 |
+
+Across all durations, the correct rāga appeared in the Top-3 predictions for
+82.1% of test recordings. Among incorrect Top-1 predictions, the correct rāga
+was still present in the Top-3 for 53.8% of cases. Frequent short-context
+confusions included Bhūp → Mārūbihāg, Hamsadhvāni → Mārūbihāg, and
+Bilāsakhānī tōḍī → Tōḍī.
+
+At 60 seconds, the multi-window CNN achieved `0.569 / 0.617 / 0.817`
+(Macro-F1 / Top-1 / Top-3). The CNN-attention, CNN-LSTM, CNN-TCN, and direct
+LSTM experiments achieved Macro-F1 values of `0.216`, `0.306`, `0.255`, and
+`0.212`, respectively. The filtered n-gram experiment achieved `0.612` at
+60 seconds. At 120 seconds, the multi-window CNN achieved `0.617`, while the
+four-window logistic-regression control achieved `0.701`.
+
+### Robustness findings
+
+The fast 10 dB noise test used ten held-out Hindustani recordings and 40 total
+windows at 60 seconds:
+
+| Condition | Macro-F1 | Top-1 |
+|---|---:|---:|
+| Clean | 0.500 | 0.600 |
+| 10 dB noise | 0.158 | 0.300 |
+
+The noisy condition reduced Macro-F1 by `0.342` and Top-1 accuracy by `0.300`.
+This is an exploratory robustness result based on a fixed ten-recording sample,
+not a full-test-set claim.
